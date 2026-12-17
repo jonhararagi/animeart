@@ -9,6 +9,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -50,7 +52,8 @@ fun EditorScreen(
     initialDocument: CanvasDocument = CanvasDocument(),
     projectId: String = "default",
     projectName: String = "Mi diseño",
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    onSave: ((CanvasDocument) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val persistence = remember { ProjectPersistence(context) }
@@ -156,7 +159,7 @@ fun EditorScreen(
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilterChip(
