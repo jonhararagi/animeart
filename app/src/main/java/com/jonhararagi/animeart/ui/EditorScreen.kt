@@ -23,9 +23,19 @@ import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.onSizeChanged
-import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.jonhararagi.animeart.importexport.ImageImporter
+
 import androidx.compose.ui.graphics.CompositingStrategy
 import com.jonhararagi.animeart.document.*
 import com.jonhararagi.animeart.editor.DrawingEditor
@@ -44,7 +54,9 @@ fun EditorScreen(
 ) {
     val context = LocalContext.current
     val persistence = remember { ProjectPersistence(context) }
+    val imageImporter = remember { ImageImporter(context) }
     val editor = remember { DrawingEditor(EditorState(document = initialDocument)) }
+    val coroutineScope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     var canvasFitApplied by remember(projectId) { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
@@ -61,6 +73,33 @@ fun EditorScreen(
         saveAndExit()
     }
 
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) { imageImporter.importIntoPrivateStorage(uri) }
+                }.onSuccess { asset ->
+                    editor.addImageLayer(
+                        relativePath = asset.relativePath,
+                        displayName = asset.displayName,
+                        imageWidth = asset.width,
+                        imageHeight = asset.height
+                    )
+                    refresh()
+                    Toast.makeText(context, "Imagen agregada como capa editable.", Toast.LENGTH_SHORT).show()
+                }.onFailure { error ->
+                    Toast.makeText(
+                        context,
+                        error.message ?: "No se pudo importar la imagen.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     DisposableEffect(projectId, projectName) {
         onDispose {
             runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
@@ -68,6 +107,19 @@ fun EditorScreen(
     }
 
     val state = editor.state
+    val imageAssetPaths = state.document.layers
+        .mapNotNull { (it.content as? LayerContent.Image)?.uri }
+        .distinct()
+    val imageBitmaps by produceState(
+        initialValue = emptyMap<String, ImageBitmap>(),
+        imageAssetPaths
+    ) {
+        value = withContext(Dispatchers.IO) {
+            imageAssetPaths.mapNotNull { path ->
+                imageImporter.decodeBitmap(path)?.let { bitmap -> path to bitmap.asImageBitmap() }
+            }.toMap()
+        }
+    }
 
     val selectedLayer = state.document.layers.firstOrNull { it.id == state.selectedLayerId }
 
@@ -120,6 +172,11 @@ fun EditorScreen(
                 selected = state.activeTool == EditorTool.SELECT,
                 onClick = { editor.setTool(EditorTool.SELECT); refresh() },
                 label = { Text("Transformar") }
+            )
+            FilterChip(
+                selected = false,
+                onClick = { imagePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
+                label = { Text("＋ Imagen") }
             )
         }
 
@@ -282,20 +339,50 @@ fun EditorScreen(
                     translate(documentTopLeft.x, documentTopLeft.y)
                 }) {
                     state.document.layers.filter { it.visible }.forEach { layer ->
-                        val drawing = layer.content as? LayerContent.Drawing ?: return@forEach
-                        val pivot = LayerTransformMath.contentPivot(layer.content)
-                        withTransform({
-                            translate(layer.transform.translationX, layer.transform.translationY)
-                            rotate(layer.transform.rotation, pivot = pivot)
-                            scale(layer.transform.scale, layer.transform.scale, pivot = pivot)
-                        }) {
-                            drawing.strokes.forEach { stroke -> drawStroke(stroke, layer.opacity) }
-                            if (layer.id == state.selectedLayerId && state.activeTool == EditorTool.SELECT) {
-                                drawSelectionOverlay(drawing)
+                    when (val content = layer.content) {
+                        is LayerContent.Drawing -> {
+                            val pivot = LayerTransformMath.contentPivot(content)
+                            withTransform({
+                                translate(layer.transform.translationX, layer.transform.translationY)
+                                rotate(layer.transform.rotation, pivot = pivot)
+                                scale(layer.transform.scale, layer.transform.scale, pivot = pivot)
+                            }) {
+                                content.strokes.forEach { stroke -> drawStroke(stroke, layer.opacity) }
+                                if (layer.id == state.selectedLayerId && state.activeTool == EditorTool.SELECT) {
+                                    drawSelectionOverlay(content)
+                                }
                             }
                         }
+                        is LayerContent.Image -> {
+                            val image = imageBitmaps[content.uri] ?: return@forEach
+                            val imageWidth = content.width.takeIf { it > 0 } ?: image.width
+                            val imageHeight = content.height.takeIf { it > 0 } ?: image.height
+                            val pivot = LayerTransformMath.contentPivot(content)
+                            withTransform({
+                                translate(layer.transform.translationX, layer.transform.translationY)
+                                rotate(layer.transform.rotation, pivot = pivot)
+                                scale(layer.transform.scale, layer.transform.scale, pivot = pivot)
+                            }) {
+                                drawImage(
+                                    image = image,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = IntSize(imageWidth, imageHeight),
+                                    alpha = layer.opacity
+                                )
+                                if (layer.id == state.selectedLayerId && state.activeTool == EditorTool.SELECT) {
+                                    drawRect(
+                                        color = Color(0xFF3366FF),
+                                        topLeft = Offset.Zero,
+                                        size = Size(imageWidth.toFloat(), imageHeight.toFloat()),
+                                        style = DrawStroke(width = 2f)
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
                     }
-                    editor.activeStroke()?.let { active ->
+                }
+                editor.activeStroke()?.let { active ->
                         val layer = state.document.layers.firstOrNull { it.id == state.selectedLayerId }
                         if (layer != null) {
                             val pivot = LayerTransformMath.contentPivot(layer.content)
