@@ -98,13 +98,16 @@ class ImageImporter(private val context: Context) {
         return file.takeIf { it.parentFile == root && it.isFile }
     }
 
-    fun decodeBitmap(relativePath: String): Bitmap? {
+    fun decodeBitmap(
+        relativePath: String,
+        maxDecodedPixels: Long = MAX_DECODE_PIXELS
+    ): Bitmap? {
         val file = resolvePrivateFile(relativePath) ?: return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val sample = calculateSampleSize(bounds.outWidth, bounds.outHeight)
+        val sample = calculateSampleSize(bounds.outWidth, bounds.outHeight, maxDecodedPixels)
         return BitmapFactory.decodeFile(
             file.absolutePath,
             BitmapFactory.Options().apply {
@@ -114,12 +117,13 @@ class ImageImporter(private val context: Context) {
         )
     }
 
-    private fun calculateSampleSize(width: Int, height: Int): Int {
+    private fun calculateSampleSize(width: Int, height: Int, maxDecodedPixels: Long): Int {
         var sample = 1
+        val pixelBudget = maxDecodedPixels.coerceIn(1L, MAX_DECODE_PIXELS)
         while (
             width / sample > MAX_DECODE_SIDE ||
             height / sample > MAX_DECODE_SIDE ||
-            (width.toLong() / sample) * (height.toLong() / sample) > MAX_DECODE_PIXELS
+            (width.toLong() / sample) * (height.toLong() / sample) > pixelBudget
         ) {
             sample *= 2
         }
@@ -152,8 +156,8 @@ class ImageImporter(private val context: Context) {
         const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
         const val MAX_IMAGE_SIDE = 8192
         const val MAX_IMAGE_PIXELS = 40_000_000L
-        const val MAX_DECODE_SIDE = 4096
-        const val MAX_DECODE_PIXELS = 16_000_000L
+        const val MAX_DECODE_SIDE = 3072
+        const val MAX_DECODE_PIXELS = 8_000_000L
         val MIME_EXTENSIONS = mapOf(
             "image/jpeg" to "jpg",
             "image/png" to "png",
