@@ -159,10 +159,12 @@ fun EditorScreen(
             Modifier.fillMaxWidth().weight(1f)
                 .onSizeChanged { measured ->
                     if (!canvasFitApplied && measured.width > 0 && measured.height > 0) {
-                        val fitScale = min(
-                            measured.width / state.document.width.toFloat(),
-                            measured.height / state.document.height.toFloat()
-                        ).coerceIn(0.05f, 8f) * 0.92f
+                        val fitScale = (
+                            min(
+                                measured.width / state.document.width.toFloat(),
+                                measured.height / state.document.height.toFloat()
+                            ) * 0.92f
+                        ).coerceIn(0.05f, 8f)
                         editor.setViewport(editor.state.viewport.copy(scale = fitScale))
                         canvasFitApplied = true
                         refresh()
@@ -199,7 +201,7 @@ fun EditorScreen(
                                 }
                                 val zoom = if (pressed.size >= 2) event.calculateZoom() else 1f
                                 val rotation = if (pressed.size >= 2) event.calculateRotation() else 0f
-                                val pan = event.calculatePan()
+                                val pan = event.calculatePan() / editor.state.viewport.scale.coerceAtLeast(0.0001f)
                                 editor.updateLayerTransformGesture(pan, zoom, rotation)
                                 pressed.forEach { it.consume() }
                                 refresh()
