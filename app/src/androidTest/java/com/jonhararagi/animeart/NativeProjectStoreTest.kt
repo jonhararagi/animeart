@@ -1,6 +1,7 @@
 package com.jonhararagi.animeart
 
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
 import com.jonhararagi.animeart.document.CanvasDocument
 import com.jonhararagi.animeart.document.Layer
@@ -13,7 +14,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class NativeProjectStoreTest {
     @Test
     fun multipleProjectsRoundTripDrawingAndMetadataAndCanBeDuplicatedAndDeleted() {
