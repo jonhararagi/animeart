@@ -33,6 +33,31 @@ class DrawingEditor(initial: EditorState = EditorState()) {
         executeDocumentCommand(before, after, id)
     }
 
+    fun addImageLayer(
+        relativePath: String,
+        displayName: String,
+        imageWidth: Int,
+        imageHeight: Int
+    ) {
+        if (imageWidth <= 0 || imageHeight <= 0) return
+        val before = state.document
+        val fitScale = minOf(
+            before.width * 0.9f / imageWidth,
+            before.height * 0.9f / imageHeight
+        ).coerceIn(0.01f, 100f)
+        val imageLayer = Layer(
+            name = displayName.trim().take(80).ifBlank { "Imagen" },
+            transform = Transform(
+                translationX = before.width / 2f - imageWidth / 2f,
+                translationY = before.height / 2f - imageHeight / 2f,
+                scale = fitScale
+            ),
+            content = LayerContent.Image(relativePath, imageWidth, imageHeight)
+        )
+        val after = before.copy(layers = before.layers + imageLayer)
+        executeDocumentCommand(before, after, imageLayer.id)
+    }
+
     fun renameLayer(name: String) = mutateSelected { doc, id -> DocumentReducer.renameLayer(doc, id, name) }
 
     fun setLayerVisibility(visible: Boolean) = mutateSelected { doc, id ->
