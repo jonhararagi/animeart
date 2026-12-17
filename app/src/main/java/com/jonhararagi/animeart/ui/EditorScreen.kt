@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.jonhararagi.animeart.importexport.ImageImporter
@@ -69,11 +70,13 @@ fun EditorScreen(
         else persistence.saveProject(projectId, projectName, editor.state.document)
     }
     val saveAndExit: () -> Unit = {
-        runCatching { saveCurrent() }
-            .onSuccess { onBack?.invoke() }
-            .onFailure {
-                Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
-            }
+        coroutineScope.launch {
+            runCatching { withContext(Dispatchers.IO) { saveCurrent() } }
+                .onSuccess { onBack?.invoke() }
+                .onFailure {
+                    Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
+                }
+        }
     }
 
     BackHandler(enabled = onBack != null) {
@@ -116,6 +119,24 @@ fun EditorScreen(
     }
 
     val state = editor.state
+
+    LaunchedEffect(state.document, projectId, onSave) {
+        if (onSave == null) {
+            delay(800)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    persistence.saveProject(projectId, projectName, state.document)
+                }
+            }.onFailure { error ->
+                Toast.makeText(
+                    context,
+                    error.message ?: "No se pudo autoguardar el proyecto.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     val imageAssetPaths = state.document.layers
         .filter { it.visible }
         .mapNotNull { (it.content as? LayerContent.Image)?.uri }
@@ -155,9 +176,11 @@ fun EditorScreen(
                 TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo()) { Text("↶") }
                 TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo()) { Text("↷") }
                 TextButton(onClick = {
-                    runCatching { saveCurrent() }
-                        .onSuccess { Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show() }
-                        .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
+                    coroutineScope.launch {
+                        runCatching { withContext(Dispatchers.IO) { saveCurrent() } }
+                            .onSuccess { Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
+                    }
                 }) { Text("Guardar") }
             }
         }
