@@ -37,9 +37,11 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import com.jonhararagi.animeart.document.CanvasDocument
+import com.jonhararagi.animeart.persistence.LocalProjectSummary
 import com.jonhararagi.animeart.persistence.ProjectPersistence
 import com.jonhararagi.animeart.persistence.RecoveryResult
 import com.jonhararagi.animeart.ui.EditorScreen
+import com.jonhararagi.animeart.ui.KapiArtHomeScreen
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
@@ -216,7 +218,39 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showWebEditor(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_OPEN_FULL_EDITOR, false)) {
+            showWebEditor(savedInstanceState)
+        } else {
+            showNativeHome()
+        }
+    }
+
+    private fun showNativeHome() {
+        setContent {
+            MaterialTheme {
+                Surface {
+                    KapiArtHomeScreen(
+                        onOpenEditor = { summary, document -> showNativeEditor(summary, document) },
+                        onOpenFullEditor = { showWebEditor(null) }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun showNativeEditor(summary: LocalProjectSummary, document: CanvasDocument) {
+        setContent {
+            MaterialTheme {
+                Surface {
+                    EditorScreen(
+                        initialDocument = document,
+                        projectId = summary.id,
+                        projectName = summary.name,
+                        onBack = { showNativeHome() }
+                    )
+                }
+            }
+        }
     }
 
     private fun showWebEditor(savedInstanceState: Bundle?) {
@@ -360,13 +394,28 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 Surface {
                     when (recovery) {
-                        is RecoveryResult.Loaded -> EditorScreen(initialDocument = recovery.document)
-                        RecoveryResult.Missing -> EditorScreen(initialDocument = CanvasDocument())
+                        is RecoveryResult.Loaded -> EditorScreen(
+                            initialDocument = recovery.document,
+                            projectId = LEGACY_RECOVERY_PROJECT_ID,
+                            projectName = "Recuperación local",
+                            onBack = { showNativeHome() }
+                        )
+                        RecoveryResult.Missing -> EditorScreen(
+                            initialDocument = CanvasDocument(),
+                            projectId = LEGACY_RECOVERY_PROJECT_ID,
+                            projectName = "Recuperación local",
+                            onBack = { showNativeHome() }
+                        )
                         RecoveryResult.Failed -> {
                             var startNewDocument by remember { mutableStateOf(false) }
                             if (startNewDocument) {
                                 // Stored recovery remains untouched until an explicit save.
-                                EditorScreen(initialDocument = CanvasDocument())
+                                EditorScreen(
+                                    initialDocument = CanvasDocument(),
+                                    projectId = LEGACY_RECOVERY_PROJECT_ID,
+                                    projectName = "Recuperación local",
+                                    onBack = { showNativeHome() }
+                                )
                             } else {
                                 AlertDialog(
                                     onDismissRequest = {},
@@ -412,5 +461,9 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val START_URL = "https://appassets.androidplatform.net/assets/web/index.html"
+    }
+    companion object {
+        const val EXTRA_OPEN_FULL_EDITOR = "com.jonhararagi.animeart.OPEN_FULL_EDITOR"
+        private const val LEGACY_RECOVERY_PROJECT_ID = "legacy-recovery"
     }
 }
