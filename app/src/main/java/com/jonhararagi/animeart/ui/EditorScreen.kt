@@ -120,10 +120,7 @@ fun EditorScreen(
         .filter { it.visible }
         .mapNotNull { (it.content as? LayerContent.Image)?.uri }
         .distinct()
-    val imageBitmaps by produceState(
-        initialValue = emptyMap<String, ImageBitmap>(),
-        imageAssetPaths
-    ) {
+    val imageBitmaps by produceState(emptyMap<String, ImageBitmap>(), imageAssetPaths) {
         value = withContext(Dispatchers.IO) {
             val decoded = linkedMapOf<String, ImageBitmap>()
             var remainingPixels = MAX_VISIBLE_IMAGE_DECODE_PIXELS
