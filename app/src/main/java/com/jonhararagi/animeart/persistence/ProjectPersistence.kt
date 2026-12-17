@@ -34,6 +34,7 @@ class ProjectPersistence(private val context: Context) {
     private val projectsDirectory = File(context.filesDir, "kapiart/projects")
 
     fun createProject(name: String, document: CanvasDocument): LocalProjectSummary {
+        require(listProjects().size < MAX_PROJECTS) { "La biblioteca admite hasta 40 proyectos. Borrá uno antes de crear otro." }
         val id = java.util.UUID.randomUUID().toString()
         saveProject(id, name, document)
         return listProjects().first { it.id == id }
@@ -46,10 +47,14 @@ class ProjectPersistence(private val context: Context) {
             throw IllegalStateException("No se pudo crear la biblioteca local de KapiArt.")
         }
 
+        val payload = encodeDocument(projectId, document, safeName).toString().toByteArray(Charsets.UTF_8)
+        require(payload.size <= MAX_PROJECT_BYTES) {
+            "El proyecto supera el límite local de 2,5 MB. Reducí su contenido antes de guardarlo."
+        }
         val atomicFile = AtomicFile(projectFile(projectId))
         val output = atomicFile.startWrite()
         try {
-            output.write(encodeDocument(projectId, document, safeName).toString().toByteArray(Charsets.UTF_8))
+            output.write(payload)
             atomicFile.finishWrite(output)
         } catch (error: Exception) {
             atomicFile.failWrite(output)
@@ -273,6 +278,8 @@ class ProjectPersistence(private val context: Context) {
     }
 
     private companion object {
+        const val MAX_PROJECTS = 40
+        const val MAX_PROJECT_BYTES = 2_500_000
         val PROJECT_ID_PATTERN = Regex("[A-Za-z0-9_-]{1,80}")
     }
 }
