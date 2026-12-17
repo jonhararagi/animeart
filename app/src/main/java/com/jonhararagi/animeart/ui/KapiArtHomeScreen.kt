@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +50,7 @@ fun KapiArtHomeScreen(
     var widthText by remember { mutableStateOf("1080") }
     var heightText by remember { mutableStateOf("1080") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<LocalProjectSummary?>(null) }
     val scrollState = rememberScrollState()
 
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -192,10 +195,7 @@ fun KapiArtHomeScreen(
                                     modifier = Modifier.sizeIn(minHeight = 48.dp)
                                 ) { Text("Copiar") }
                                 OutlinedButton(
-                                    onClick = {
-                                        repository.deleteProject(project.id)
-                                        projects = repository.listProjects()
-                                    },
+                                    onClick = { pendingDelete = project },
                                     modifier = Modifier.sizeIn(minHeight = 48.dp)
                                 ) { Text("Borrar") }
                             }
@@ -217,5 +217,23 @@ fun KapiArtHomeScreen(
             )
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    pendingDelete?.let { project ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Borrar proyecto") },
+            text = { Text("Se eliminará \"${project.name}\" de este dispositivo. Esta acción no se puede deshacer.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    repository.deleteProject(project.id)
+                    projects = repository.listProjects()
+                    pendingDelete = null
+                }) { Text("Borrar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+            }
+        )
     }
 }
