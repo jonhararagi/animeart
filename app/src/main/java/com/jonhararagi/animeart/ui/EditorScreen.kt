@@ -224,7 +224,8 @@ fun EditorScreen(
             FilterChip(
                 selected = false,
                 onClick = { imagePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
-                label = { Text("＋ Imagen") }
+                label = { Text("＋ Imagen") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
             )
         }
 
