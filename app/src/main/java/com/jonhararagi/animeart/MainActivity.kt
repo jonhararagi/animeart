@@ -231,7 +231,10 @@ class MainActivity : ComponentActivity() {
                 Surface {
                     KapiArtHomeScreen(
                         onOpenEditor = { summary, document -> showNativeEditor(summary, document) },
-                        onOpenFullEditor = { showWebEditor(null) }
+                        onOpenFullEditor = {
+                            intent.putExtra(EXTRA_OPEN_FULL_EDITOR, true)
+                            showWebEditor(null)
+                        }
                     )
                 }
             }
@@ -459,11 +462,9 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val START_URL = "https://appassets.androidplatform.net/assets/web/index.html"
-    }
     companion object {
         const val EXTRA_OPEN_FULL_EDITOR = "com.jonhararagi.animeart.OPEN_FULL_EDITOR"
+        private const val START_URL = "https://appassets.androidplatform.net/assets/web/index.html"
         private const val LEGACY_RECOVERY_PROJECT_ID = "legacy-recovery"
     }
 }
