@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showWebEditor(savedInstanceState: Bundle?) {
         // Web content debugging is intentionally available only to local debug builds.
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        WebView.setWebContentsDebuggingEnabled(false)
 
         val offlineValidation = intent.getBooleanExtra("animeart_offline_validation", false)
         Log.i("AnimeArtOffline", "ANIMEART_OFFLINE_INTENT=" + offlineValidation)
