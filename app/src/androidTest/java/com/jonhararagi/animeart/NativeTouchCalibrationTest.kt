@@ -13,6 +13,17 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NativeTouchCalibrationTest {
     @Test
+    fun displayDiagnosticsReadAndroidExposedMetrics() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val diagnostics = com.jonhararagi.animeart.touch.TouchDisplayDiagnostics.read(context)
+
+        org.junit.Assert.assertTrue(diagnostics.widthPixels > 0)
+        org.junit.Assert.assertTrue(diagnostics.heightPixels > 0)
+        org.junit.Assert.assertTrue(diagnostics.densityDpi > 0)
+        org.junit.Assert.assertTrue(diagnostics.touchSlopPixels >= 0)
+    }
+
+    @Test
     fun profilePersistsLocallyAndResetRestoresBalancedDefaults() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repository = TouchCalibrationRepository(context)
