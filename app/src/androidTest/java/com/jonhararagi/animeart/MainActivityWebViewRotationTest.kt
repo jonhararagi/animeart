@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -39,6 +40,30 @@ class MainActivityWebViewRotationTest {
                     !!document.querySelector("#brush-hardness"))()"""
             )
             assertEquals("true", currentEditorLoaded)
+        }
+    }
+
+    @Test
+    fun externalNavigationIsBlockedAndEditorRemainsOnPackagedOrigin() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val webView = waitForWebView(scenario)
+            waitUntil(scenario, timeoutMs = 10_000) {
+                findWebView(it.window.decorView)?.progress == 100
+            }
+
+            evaluateJavascript(webView, "window.location.href='https://example.com/';")
+            Thread.sleep(500)
+
+            scenario.onActivity { activity ->
+                val activeWebView = findWebView(activity.window.decorView)
+                assertNotNull(activeWebView)
+                assertTrue(
+                    activeWebView?.url?.startsWith(
+                        "https://appassets.androidplatform.net/assets/web/"
+                    ) == true
+                )
+                assertFalse(activeWebView?.url?.contains("example.com") == true)
+            }
         }
     }
 
