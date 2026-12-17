@@ -183,6 +183,8 @@ class ProjectPersistence(private val context: Context) {
                     .put("opacity", layer.opacity)
                     .put("blendMode", layer.blendMode.name)
                     .put("contentType", contentType(layer.content))
+                    .put("imageWidth", (layer.content as? LayerContent.Image)?.width ?: 0)
+                    .put("imageHeight", (layer.content as? LayerContent.Image)?.height ?: 0)
                     .put("contentValue", contentValue(layer.content))
                     .put("transform", JSONObject()
                         .put("translationX", layer.transform.translationX)
@@ -322,7 +324,11 @@ private fun JSONObject.readContent(): LayerContent? {
     val value = if (has("contentValue") && !isNull("contentValue")) getString("contentValue") else null
     return when (type) {
         "empty" -> LayerContent.Empty
-        "image" -> LayerContent.Image(value ?: throw JSONException("Image layer is missing its value"))
+        "image" -> LayerContent.Image(
+            uri = value ?: throw JSONException("Image layer is missing its value"),
+            width = optInt("imageWidth", 0),
+            height = optInt("imageHeight", 0)
+        )
         "reference" -> LayerContent.Reference(value ?: throw JSONException("Reference layer is missing its value"))
         "text" -> LayerContent.Text(value ?: throw JSONException("Text layer is missing its value"))
         "shape" -> LayerContent.Shape(value ?: throw JSONException("Shape layer is missing its value"))
