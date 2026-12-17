@@ -46,6 +46,7 @@ import com.jonhararagi.animeart.ui.KapiArtHomeScreen
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
+    private var showingNativeEditor: Boolean = false
     private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingExportBytes: ByteArray? = null
     private var pendingExportName: String = "kapiart.png"
@@ -222,7 +223,9 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val currentWebView = webView
-                if (currentWebView == null) {
+                if (currentWebView == null && showingNativeEditor) {
+                    showNativeHome()
+                } else if (currentWebView == null) {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
                 } else if (currentWebView.canGoBack()) {
@@ -245,6 +248,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showNativeHome() {
+        showingNativeEditor = false
         setContent {
             MaterialTheme {
                 Surface {
@@ -261,6 +265,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showNativeEditor(summary: LocalProjectSummary, document: CanvasDocument) {
+        showingNativeEditor = true
         setContent {
             MaterialTheme {
                 Surface {
