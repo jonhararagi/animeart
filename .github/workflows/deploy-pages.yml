@@ -1,4 +1,4 @@
-name: Deploy AnimeArt Web
+name: Verify KapiArt mobile editor package
 
 on:
   push:
@@ -10,58 +10,39 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: animeart-github-pages
+  group: kapiart-mobile-editor-package
   cancel-in-progress: true
 
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-24.04
     steps:
+      - name: Refuse to publish the editor as a public website
+        if: vars.ENABLE_GITHUB_PAGES_DEPLOY == 'true'
+        run: |
+          echo "::error::Public editor deployment is disabled. KapiArt web must remain an authentication/licence portal only; the editor runs from APK assets."
+          exit 1
+
       - uses: actions/checkout@v7
+
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
           node-version: "22"
+
       - name: Install
         working-directory: web
         run: npm install --no-audit --no-fund
+
       - name: Test
         working-directory: web
         run: npm test
-      - name: Build static editor
+
+      - name: Build packaged editor
         working-directory: web
         run: npm run build
-      - name: Configure GitHub Pages
-        if: vars.ENABLE_GITHUB_PAGES_DEPLOY == 'true'
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-      - name: Upload downloadable editor build
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: animeart-web-editor-build
-          path: web/dist/
-          if-no-files-found: error
-          retention-days: 30
-      - name: Upload Pages artifact
-        if: vars.ENABLE_GITHUB_PAGES_DEPLOY == 'true'
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: web/dist
 
-  deploy:
-    if: vars.ENABLE_GITHUB_PAGES_DEPLOY == 'true'
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-24.04
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Verify build output without publishing it
+        run: test -s web/dist/index.html
