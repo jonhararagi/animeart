@@ -175,6 +175,7 @@ class ProjectPersistence(private val context: Context) {
                     .put("visible", layer.visible)
                     .put("locked", layer.locked)
                     .put("opacity", layer.opacity)
+                    .put("blendMode", layer.blendMode.name)
                     .put("contentType", contentType(layer.content))
                     .put("contentValue", contentValue(layer.content))
                     .put("transform", JSONObject()
@@ -259,6 +260,9 @@ class ProjectPersistence(private val context: Context) {
                         locked = layerJson.optBoolean("locked", false),
                         opacity = layerJson.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
                         transform = transform,
+                        blendMode = runCatching {
+                            BlendMode.valueOf(layerJson.optString("blendMode", "NORMAL"))
+                        }.getOrDefault(BlendMode.NORMAL),
                         content = layerContent ?: LayerContent.Drawing(strokes)
                     )
                 )
