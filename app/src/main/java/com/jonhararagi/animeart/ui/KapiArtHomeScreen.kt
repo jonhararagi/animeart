@@ -96,6 +96,7 @@ fun KapiArtHomeScreen(
                         Text(errorMessage!!, color = MaterialTheme.colorScheme.error)
                     }
                     Button(
+                        enabled = projects.size < 40,
                         onClick = {
                             val width = widthText.toIntOrNull()
                             val height = heightText.toIntOrNull()
@@ -123,7 +124,10 @@ fun KapiArtHomeScreen(
                         },
                         modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp)
                     ) {
-                        Text("Crear y empezar a editar")
+                        Text(if (projects.size < 40) "Crear y empezar a editar" else "Biblioteca completa")
+                    }
+                    if (projects.size >= 40) {
+                        Text("La biblioteca llegó a 40 proyectos. Borrá uno para crear otro.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
