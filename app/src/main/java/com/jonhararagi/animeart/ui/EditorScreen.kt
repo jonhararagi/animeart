@@ -1,5 +1,6 @@
 package com.jonhararagi.animeart.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
@@ -48,6 +49,17 @@ fun EditorScreen(
     var canvasFitApplied by remember(projectId) { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     fun refresh() { tick++ }
+    val saveAndExit: () -> Unit = {
+        runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+            .onSuccess { onBack?.invoke() }
+            .onFailure {
+                Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    BackHandler(enabled = onBack != null) {
+        saveAndExit()
+    }
 
     DisposableEffect(projectId, projectName) {
         onDispose {
@@ -67,13 +79,7 @@ fun EditorScreen(
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (onBack != null) {
-                    TextButton(onClick = {
-                        runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
-                            .onSuccess { onBack() }
-                            .onFailure {
-                                Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
-                            }
-                    }) { Text("Volver") }
+                    TextButton(onClick = saveAndExit) { Text("Volver") }
                 }
                 Column(Modifier.weight(1f)) {
                     Text("KapiArt Studio", style = MaterialTheme.typography.titleMedium)
