@@ -366,7 +366,7 @@ fun EditorScreen(
                             val image = imageBitmaps[content.uri] ?: return@forEach
                             val imageWidth = content.width.takeIf { it > 0 } ?: image.width
                             val imageHeight = content.height.takeIf { it > 0 } ?: image.height
-                            val pivot = LayerTransformMath.contentPivot(content)
+                            val pivot = Offset(imageWidth / 2f, imageHeight / 2f)
                             withTransform({
                                 translate(layer.transform.translationX, layer.transform.translationY)
                                 rotate(layer.transform.rotation, pivot = pivot)
