@@ -54,8 +54,13 @@ class DrawingEditor(initial: EditorState = EditorState()) {
             ),
             content = LayerContent.Image(relativePath, imageWidth, imageHeight)
         )
-        val after = before.copy(layers = before.layers + imageLayer)
-        executeDocumentCommand(before, after, imageLayer.id)
+        // Keep imported artwork intact while making a fresh paint layer active above it.
+        val drawingLayer = Layer(
+            name = "Dibujo",
+            content = LayerContent.Drawing()
+        )
+        val after = before.copy(layers = before.layers + imageLayer + drawingLayer)
+        executeDocumentCommand(before, after, drawingLayer.id)
     }
 
     fun renameLayer(name: String) = mutateSelected { doc, id -> DocumentReducer.renameLayer(doc, id, name) }
