@@ -43,6 +43,7 @@ import com.jonhararagi.animeart.persistence.ProjectPersistence
 import com.jonhararagi.animeart.persistence.RecoveryResult
 import com.jonhararagi.animeart.ui.EditorScreen
 import com.jonhararagi.animeart.ui.KapiArtHomeScreen
+import com.jonhararagi.animeart.ui.TouchCalibrationScreen
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
@@ -254,11 +255,23 @@ class MainActivity : ComponentActivity() {
                 Surface {
                     KapiArtHomeScreen(
                         onOpenEditor = { summary, document -> showNativeEditor(summary, document) },
+                        onOpenTouchSettings = { showNativeTouchSettings() },
                         onOpenFullEditor = {
                             intent.putExtra(EXTRA_OPEN_FULL_EDITOR, true)
                             showWebEditor(null)
                         }
                     )
+                }
+            }
+        }
+    }
+
+    private fun showNativeTouchSettings() {
+        showingNativeEditor = true
+        setContent {
+            MaterialTheme {
+                Surface {
+                    TouchCalibrationScreen(onBack = { showNativeHome() })
                 }
             }
         }
@@ -273,7 +286,8 @@ class MainActivity : ComponentActivity() {
                         initialDocument = document,
                         projectId = summary.id,
                         projectName = summary.name,
-                        onBack = { showNativeHome() }
+                        onBack = { showNativeHome() },
+                        onOpenTouchSettings = { showNativeTouchSettings() }
                     )
                 }
             }
