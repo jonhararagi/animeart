@@ -42,6 +42,12 @@ class ProjectPersistence(private val context: Context) {
 
     fun saveProject(projectId: String, name: String, document: CanvasDocument) {
         requireValidProjectId(projectId)
+        require(
+            document.width in 1..8192 &&
+                document.height in 1..8192 &&
+                document.width.toLong() * document.height.toLong() <= MAX_DOCUMENT_PIXELS &&
+                document.layers.isNotEmpty()
+        ) { "Las dimensiones o las capas del documento no son válidas." }
         val safeName = name.trim().take(80).ifBlank { "Diseño sin título" }
         if (!projectsDirectory.exists() && !projectsDirectory.mkdirs()) {
             throw IllegalStateException("No se pudo crear la biblioteca local de KapiArt.")
@@ -203,7 +209,11 @@ class ProjectPersistence(private val context: Context) {
         val root = JSONObject(raw)
         val width = root.getInt("width")
         val height = root.getInt("height")
-        if (width <= 0 || height <= 0) throw JSONException("Invalid document dimensions")
+        if (
+            width !in 1..8192 ||
+            height !in 1..8192 ||
+            width.toLong() * height.toLong() > MAX_DOCUMENT_PIXELS
+        ) throw JSONException("Invalid document dimensions")
         val layersJson = root.optJSONArray("layers") ?: throw JSONException("Missing document layers")
         if (layersJson.length() == 0) throw JSONException("Document has no layers")
         val layers = buildList {
@@ -284,6 +294,7 @@ class ProjectPersistence(private val context: Context) {
     private companion object {
         const val MAX_PROJECTS = 40
         const val MAX_PROJECT_BYTES = 2_500_000
+        const val MAX_DOCUMENT_PIXELS = 40_000_000L
         val PROJECT_ID_PATTERN = Regex("[A-Za-z0-9_-]{1,80}")
     }
 }
