@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.onSizeChanged
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import com.jonhararagi.animeart.editor.LayerTransformMath
 import com.jonhararagi.animeart.editor.ViewportTransform
 import com.jonhararagi.animeart.persistence.ProjectPersistence
 import kotlin.math.max
+import kotlin.math.min
 
 @Composable
 fun EditorScreen(
@@ -43,6 +45,7 @@ fun EditorScreen(
     val persistence = remember { ProjectPersistence(context) }
     val editor = remember { DrawingEditor(EditorState(document = initialDocument)) }
     var tick by remember { mutableIntStateOf(0) }
+    var canvasFitApplied by remember(projectId) { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     fun refresh() { tick++ }
 
@@ -154,6 +157,17 @@ fun EditorScreen(
 
         Canvas(
             Modifier.fillMaxWidth().weight(1f)
+                .onSizeChanged { measured ->
+                    if (!canvasFitApplied && measured.width > 0 && measured.height > 0) {
+                        val fitScale = min(
+                            measured.width / state.document.width.toFloat(),
+                            measured.height / state.document.height.toFloat()
+                        ).coerceIn(0.05f, 8f) * 0.92f
+                        editor.setViewport(editor.state.viewport.copy(scale = fitScale))
+                        canvasFitApplied = true
+                        refresh()
+                    }
+                }
                 .then(
                     if (state.activeTool == EditorTool.ERASE) {
                         Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -161,7 +175,7 @@ fun EditorScreen(
                         Modifier
                     }
                 )
-                .pointerInput(state.activeTool, state.selectedLayerId, state.viewport) {
+                .pointerInput(state.activeTool, state.selectedLayerId, state.viewport, state.document.width, state.document.height) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var navigation = false
@@ -198,7 +212,7 @@ fun EditorScreen(
                                 val pan = event.calculatePan()
                                 val center = event.calculateCentroid(useCurrent = false)
                                 val old = editor.state.viewport
-                                val newScale = (old.scale * zoom).coerceIn(0.25f, 8f)
+                                val newScale = (old.scale * zoom).coerceIn(0.05f, 8f)
                                 val factor = newScale / max(old.scale, 0.0001f)
                                 val newTranslation = Offset(
                                     old.translationX + pan.x - (center.x - size.width / 2f) * (factor - 1f),
@@ -225,7 +239,11 @@ fun EditorScreen(
                                 ))
                             } else {
                                 val documentPoint = ViewportTransform.screenToDocument(
-                                    change.position, editor.state.viewport, center
+                                    change.position,
+                                    editor.state.viewport,
+                                    center,
+                                    state.document.width,
+                                    state.document.height
                                 )
                                 if (editor.activeStroke() == null) editor.beginStroke(documentPoint)
                                 else editor.appendStrokePoint(documentPoint)
@@ -239,42 +257,47 @@ fun EditorScreen(
             drawRect(Color(0xFFF3F3F3))
             val viewport = state.viewport
             val center = Offset(size.width / 2f, size.height / 2f)
+            val documentTopLeft = Offset(
+                center.x - state.document.width / 2f,
+                center.y - state.document.height / 2f
+            )
             withTransform({
                 translate(viewport.translationX, viewport.translationY)
                 scale(viewport.scale, viewport.scale, pivot = center)
             }) {
                 drawRect(
                     Color.White,
-                    topLeft = Offset(
-                        center.x - state.document.width / 2f,
-                        center.y - state.document.height / 2f
-                    ),
+                    topLeft = documentTopLeft,
                     size = Size(state.document.width.toFloat(), state.document.height.toFloat())
                 )
-                state.document.layers.filter { it.visible }.forEach { layer ->
-                    val drawing = layer.content as? LayerContent.Drawing ?: return@forEach
-                    val pivot = LayerTransformMath.contentPivot(layer.content)
-                    withTransform({
-                        translate(layer.transform.translationX, layer.transform.translationY)
-                        rotate(layer.transform.rotation, pivot = pivot)
-                        scale(layer.transform.scale, layer.transform.scale, pivot = pivot)
-                    }) {
-                        drawing.strokes.forEach { stroke -> drawStroke(stroke, layer.opacity) }
-                        if (layer.id == state.selectedLayerId && state.activeTool == EditorTool.SELECT) {
-                            drawSelectionOverlay(drawing)
-                        }
-                    }
-                }
-                editor.activeStroke()?.let { active ->
-                    val layer = state.document.layers.firstOrNull { it.id == state.selectedLayerId }
-                    if (layer != null) {
+                withTransform({
+                    translate(documentTopLeft.x, documentTopLeft.y)
+                }) {
+                    state.document.layers.filter { it.visible }.forEach { layer ->
+                        val drawing = layer.content as? LayerContent.Drawing ?: return@forEach
                         val pivot = LayerTransformMath.contentPivot(layer.content)
                         withTransform({
                             translate(layer.transform.translationX, layer.transform.translationY)
                             rotate(layer.transform.rotation, pivot = pivot)
                             scale(layer.transform.scale, layer.transform.scale, pivot = pivot)
                         }) {
-                            drawStroke(active, 1f)
+                            drawing.strokes.forEach { stroke -> drawStroke(stroke, layer.opacity) }
+                            if (layer.id == state.selectedLayerId && state.activeTool == EditorTool.SELECT) {
+                                drawSelectionOverlay(drawing)
+                            }
+                        }
+                    }
+                    editor.activeStroke()?.let { active ->
+                        val layer = state.document.layers.firstOrNull { it.id == state.selectedLayerId }
+                        if (layer != null) {
+                            val pivot = LayerTransformMath.contentPivot(layer.content)
+                            withTransform({
+                                translate(layer.transform.translationX, layer.transform.translationY)
+                                rotate(layer.transform.rotation, pivot = pivot)
+                                scale(layer.transform.scale, layer.transform.scale, pivot = pivot)
+                            }) {
+                                drawStroke(active, 1f)
+                            }
                         }
                     }
                 }
