@@ -66,8 +66,10 @@ fun EditorScreen(
                 if (onBack != null) {
                     TextButton(onClick = {
                         runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
-                            .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
-                        onBack()
+                            .onSuccess { onBack() }
+                            .onFailure {
+                                Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
+                            }
                     }) { Text("Volver") }
                 }
                 Column(Modifier.weight(1f)) {
