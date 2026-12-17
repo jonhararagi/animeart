@@ -3,6 +3,7 @@ package com.jonhararagi.animeart
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.content.Context
+import com.jonhararagi.animeart.document.BlendMode
 import com.jonhararagi.animeart.document.CanvasDocument
 import com.jonhararagi.animeart.document.Layer
 import com.jonhararagi.animeart.document.LayerContent
@@ -28,6 +29,7 @@ class NativeProjectStoreTest {
             layers = listOf(
                 Layer(
                     name = "Boceto",
+                    blendMode = BlendMode.MULTIPLY,
                     content = LayerContent.Drawing(
                         listOf(
                             Stroke(
