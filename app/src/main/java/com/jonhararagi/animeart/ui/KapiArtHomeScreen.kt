@@ -41,7 +41,8 @@ import java.util.Date
 @Composable
 fun KapiArtHomeScreen(
     onOpenEditor: (LocalProjectSummary, CanvasDocument) -> Unit,
-    onOpenFullEditor: () -> Unit
+    onOpenFullEditor: () -> Unit,
+    onOpenTouchSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val repository = remember { ProjectPersistence(context) }
@@ -205,6 +206,17 @@ fun KapiArtHomeScreen(
             }
 
             Spacer(Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = onOpenTouchSettings,
+                modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 52.dp)
+            ) {
+                Text("Pantalla y tacto inteligente")
+            }
+            Text(
+                "Probá la precisión de la pantalla y ajustá la respuesta del pincel, el zoom y los controles.",
+                style = MaterialTheme.typography.bodySmall
+            )
+
             OutlinedButton(
                 onClick = onOpenFullEditor,
                 modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp)
