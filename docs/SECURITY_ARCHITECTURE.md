@@ -32,12 +32,12 @@ Status: **baseline hardening only**. This document deliberately separates protec
 - Restricts Android WebView navigation to the packaged editor origin and path.
 - Blocks non-packaged WebView subresources by default; a future licence API must be explicitly allowlisted as a separate HTTPS origin.
 - Disables automatic JavaScript window creation and multiple WebView windows.
-- Disables WebView debugging in non-debug builds.
+- Disables WebView debugging in all builds.
 - Enables Safe Browsing on supported Android versions and disables mixed content.
 - Disables Android app backup and cleartext network traffic.
 - Adds JVM tests for trusted asset URL parsing and traversal/lookalike-host rejection.
 
-These protections reduce WebView exposure. They do **not** yet authenticate a user, issue a licence, prevent a person from cloning this public repository, or prevent reverse engineering of a distributed APK.
+These protections reduce WebView exposure. They do **not** yet authenticate a user, issue a licence, prevent a person from cloning this public repository, or prevent reverse engineering of a distributed APK. Android CI now skips uploading its installable APK artifact while the repository remains public.
 
 ## Owner actions required before claiming anti-copy protection
 
@@ -45,7 +45,7 @@ These protections reduce WebView exposure. They do **not** yet authenticate a us
 2. Review collaborator access and remove unneeded tokens, deploy keys and GitHub Actions secrets. Rotate any credential that was ever committed; deleting it from the latest tree is not sufficient.
 3. Provision a licence API/domain and server-side database/secrets. No API URL, account database, signing key or owner bootstrap credential is present in this repository, so the application must not pretend that a production login gate is active.
 4. Decide account policy: email/password vs. passkey, allowed devices per licence, recovery process, and offline grace period.
-5. After the service exists, implement the native gate and signature verification, the authentication-only portal, integration tests and CI. Only then remove web editor publishing/build-download paths.
+5. Keep the editor out of public web deployments and downloadable Web CI artifacts. Once the service exists, implement the native gate and signature verification, then deploy only the authentication-only portal.
 6. Configure a stable Android release signing key in private GitHub Actions secrets. The currently inspected main APK uses an ephemeral debug signing certificate and is not a production release.
 
 ## Repository governance
