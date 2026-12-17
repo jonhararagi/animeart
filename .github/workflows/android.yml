@@ -279,7 +279,12 @@ jobs:
           echo "Prepared APK: $VERSIONED_APK"
           cat "$SIGNING_REPORT"
           ls -lh "$VERSIONED_APK" "$VERSIONED_APK.sha256" "$SIGNING_REPORT"
+      - name: Keep installable APK artifacts private
+        if: github.repository_visibility != 'private'
+        run: echo "::notice::APK artifact upload skipped while the repository is public."
+
       - name: Upload versioned Android APK
+        if: success() && github.repository_visibility == 'private'
         uses: actions/upload-artifact@v7
         with:
           name: kapiart-android-debug-v${{ steps.apk_metadata.outputs.version_name }}-${{ github.sha }}
