@@ -3,6 +3,7 @@ package com.jonhararagi.animeart
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Color
+import java.io.ByteArrayInputStream
 import java.io.File
 import androidx.core.content.FileProvider
 import android.net.Uri
@@ -18,6 +19,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
@@ -39,6 +41,7 @@ import androidx.webkit.WebViewFeature
 import com.jonhararagi.animeart.document.CanvasDocument
 import com.jonhararagi.animeart.persistence.ProjectPersistence
 import com.jonhararagi.animeart.persistence.RecoveryResult
+import com.jonhararagi.animeart.security.AppAssetUrlPolicy
 import com.jonhararagi.animeart.ui.EditorScreen
 
 class MainActivity : ComponentActivity() {
@@ -220,6 +223,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showWebEditor(savedInstanceState: Bundle?) {
+        // Web content debugging is intentionally available only to local debug builds.
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+
         val offlineValidation = intent.getBooleanExtra("animeart_offline_validation", false)
         Log.i("AnimeArtOffline", "ANIMEART_OFFLINE_INTENT=" + offlineValidation)
         val loader = WebViewAssetLoader.Builder()
@@ -229,8 +235,14 @@ class MainActivity : ComponentActivity() {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) {
             val controller = ServiceWorkerControllerCompat.getInstance()
             controller.setServiceWorkerClient(object : ServiceWorkerClientCompat() {
-                override fun shouldInterceptRequest(request: WebResourceRequest) =
-                    if (offlineValidation) null else loader.shouldInterceptRequest(request.url)
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+                    if (!AppAssetUrlPolicy.isTrustedUrl(request.url.toString())) {
+                        blockedWebResource()
+                    } else if (offlineValidation) {
+                        null
+                    } else {
+                        loader.shouldInterceptRequest(request.url)
+                    }
             })
             if (offlineValidation) {
                 controller.serviceWorkerWebSettings.setBlockNetworkLoads(true)
@@ -241,13 +253,21 @@ class MainActivity : ComponentActivity() {
         val view = WebView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             settings.javaScriptEnabled = true
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
             addJavascriptInterface(NativeExportBridge(), "AnimeArtNative")
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
             // Android's system picker returns content:// URIs. WebView must be allowed to
             // read those selected items; it still cannot browse arbitrary file:// paths.
             settings.allowContentAccess = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                settings.safeBrowsingEnabled = true
+            }
+            android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
             if (offlineValidation) {
                 settings.blockNetworkLoads = true
                 settings.cacheMode = android.webkit.WebSettings.LOAD_CACHE_ONLY
@@ -303,10 +323,23 @@ class MainActivity : ComponentActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    // Keep the native JavaScript bridge confined to the APK-packaged editor.
+                    return !AppAssetUrlPolicy.isTrustedUrl(request.url.toString())
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
-                ) = if (offlineValidation) null else loader.shouldInterceptRequest(request.url)
+                ): WebResourceResponse? {
+                    if (!AppAssetUrlPolicy.isTrustedUrl(request.url.toString())) {
+                        return blockedWebResource()
+                    }
+                    return if (offlineValidation) null else loader.shouldInterceptRequest(request.url)
+                }
 
                 override fun onReceivedError(
                     view: WebView,
@@ -321,8 +354,10 @@ class MainActivity : ComponentActivity() {
         webView = view
         setContentView(view)
 
-        val restored = savedInstanceState != null && view.restoreState(savedInstanceState) != null
-        if (!restored) {
+        val restoredState = savedInstanceState != null && view.restoreState(savedInstanceState) != null
+        val restoredTrustedPage = restoredState && AppAssetUrlPolicy.isTrustedUrl(view.url.orEmpty())
+        if (!restoredTrustedPage) {
+            view.stopLoading()
             view.loadUrl(START_URL)
         }
 
@@ -330,6 +365,19 @@ class MainActivity : ComponentActivity() {
             Log.i("AnimeArtOffline", "ANIMEART_OFFLINE_NETWORK webViewBlockNetworkLoads=" + view.settings.blockNetworkLoads + "; webViewCacheMode=" + view.settings.cacheMode + "; serviceWorkerBlockNetworkLoads=" + if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BLOCK_NETWORK_LOADS)) "true" else "unsupported")
         }
     }
+
+    private fun blockedWebResource(): WebResourceResponse =
+        WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            403,
+            "Blocked by KapiArt origin policy",
+            mapOf(
+                "Cache-Control" to "no-store",
+                "X-Content-Type-Options" to "nosniff"
+            ),
+            ByteArrayInputStream(ByteArray(0))
+        )
 
     override fun onSaveInstanceState(outState: Bundle) {
         webView?.saveState(outState)
