@@ -32,7 +32,12 @@ import com.jonhararagi.animeart.persistence.ProjectPersistence
 import kotlin.math.max
 
 @Composable
-fun EditorScreen(initialDocument: CanvasDocument = CanvasDocument()) {
+fun EditorScreen(
+    initialDocument: CanvasDocument = CanvasDocument(),
+    projectId: String = "default",
+    projectName: String = "Mi diseño",
+    onBack: (() -> Unit)? = null
+) {
     val context = LocalContext.current
     val persistence = remember { ProjectPersistence(context) }
     val editor = remember { DrawingEditor(EditorState(document = initialDocument)) }
@@ -50,11 +55,19 @@ fun EditorScreen(initialDocument: CanvasDocument = CanvasDocument()) {
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("AnimeArt — Día 3", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onBack != null) {
+                    TextButton(onClick = onBack) { Text("Volver") }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("KapiArt Studio", style = MaterialTheme.typography.titleMedium)
+                    Text(projectName, style = MaterialTheme.typography.labelSmall)
+                }
+            }
             Row {
                 TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo()) { Text("↶") }
                 TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo()) { Text("↷") }
-                TextButton(onClick = { persistence.save("default", editor.state.document) }) { Text("Guardar") }
+                TextButton(onClick = { persistence.saveProject(projectId, projectName, editor.state.document) }) { Text("Guardar") }
             }
         }
 
