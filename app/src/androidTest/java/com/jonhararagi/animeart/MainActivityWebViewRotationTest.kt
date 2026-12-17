@@ -43,6 +43,30 @@ class MainActivityWebViewRotationTest {
     }
 
     @Test
+    fun externalNavigationIsBlockedAndEditorRemainsOnPackagedOrigin() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val webView = waitForWebView(scenario)
+            waitUntil(scenario, timeoutMs = 10_000) {
+                findWebView(it.window.decorView)?.progress == 100
+            }
+
+            evaluateJavascript(webView, "window.location.href='https://example.com/';")
+            Thread.sleep(500)
+
+            scenario.onActivity { activity ->
+                val activeWebView = findWebView(activity.window.decorView)
+                assertNotNull(activeWebView)
+                assertTrue(
+                    activeWebView?.url?.startsWith(
+                        "https://appassets.androidplatform.net/assets/web/"
+                    ) == true
+                )
+                assertFalse(activeWebView?.url?.contains("example.com") == true)
+            }
+        }
+    }
+
+    @Test
     fun activityRecreationRestoresWebViewNavigationState() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val initialWebView = waitForWebView(scenario)
