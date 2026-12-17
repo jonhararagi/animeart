@@ -32,4 +32,18 @@ class TouchProfileAdvisorTest {
         assertNull(TouchProfileAdvisor.recommend(Float.NaN, 9))
         assertNull(TouchProfileAdvisor.recommend(null, 9))
     }
+ 
+    @Test
+    fun profileValuesAreClampedToSupportedRanges() {
+        val normalized = com.jonhararagi.animeart.touch.TouchCalibrationProfile(
+            mode = TouchProfileMode.CUSTOM,
+            strokeStabilization = 2f,
+            zoomSensitivity = 0f,
+            touchTargetScale = 4f
+        ).normalized()
+
+        assertEquals(0.8f, normalized.strokeStabilization)
+        assertEquals(0.7f, normalized.zoomSensitivity)
+        assertEquals(1.3f, normalized.touchTargetScale)
+    }
 }
