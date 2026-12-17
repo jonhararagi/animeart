@@ -107,12 +107,13 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
         }
     }
     val currentOnMeasuredTap by rememberUpdatedState(onMeasuredTap)
-    val currentOnPointerCount by rememberUpdatedState<(Int) -> Unit> { active ->
+    val onPointerCount: (Int) -> Unit = { active ->
         if (active >= 2) {
             multiTouchObserved = true
             maximumPointers = maxOf(maximumPointers, active)
         }
     }
+    val currentOnPointerCount by rememberUpdatedState(onPointerCount)
 
     Surface(color = MaterialTheme.colorScheme.background) {
         Column(
