@@ -61,8 +61,12 @@ fun EditorScreen(
     var canvasFitApplied by remember(projectId) { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     fun refresh() { tick++ }
+    val saveCurrent: () -> Unit = {
+        if (onSave != null) onSave.invoke(editor.state.document)
+        else persistence.saveProject(projectId, projectName, editor.state.document)
+    }
     val saveAndExit: () -> Unit = {
-        runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+        runCatching { saveCurrent() }
             .onSuccess { onBack?.invoke() }
             .onFailure {
                 Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
@@ -100,9 +104,11 @@ fun EditorScreen(
         }
     }
 
-    DisposableEffect(projectId, projectName) {
+    DisposableEffect(projectId, projectName, onSave) {
         onDispose {
-            runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+            if (onSave == null) {
+                runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+            }
         }
     }
 
@@ -142,7 +148,7 @@ fun EditorScreen(
                 TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo()) { Text("↶") }
                 TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo()) { Text("↷") }
                 TextButton(onClick = {
-                    runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+                    runCatching { saveCurrent() }
                         .onSuccess { Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show() }
                         .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
                 }) { Text("Guardar") }
