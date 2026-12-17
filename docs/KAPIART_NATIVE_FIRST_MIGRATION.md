@@ -43,7 +43,7 @@ KapiArt debe ser una aplicación Android que pueda instalarse, abrirse, crear pr
 1. **Biblioteca y documento local:** proyectos, guardado atómico, recuperación, límites y migraciones de formato.
 2. **Lienzo y renderizador:** coordenadas del documento, zoom/pan, capas, composición y rendimiento.
 3. **Herramientas esenciales:** pincel, borrador, transformaciones, selección, alineación e historial basado en comandos/deltas.
-4. **Contenido:** importación de imágenes mediante SAF, almacenamiento de binarios administrado por la app, texto editable y formas.
+4. **Contenido:** importación PNG/JPEG/WebP y renderizado de imágenes en capas ya iniciados; completar migración de activos entre proyectos, texto editable, formas, gestión de memoria y exportación.
 5. **Edición avanzada:** máscaras, recolor, eliminación de fondo, ajustes no destructivos, plantillas y elementos.
 6. **Bibliotecas y proyectos avanzados:** multipágina, favoritos, miniaturas, recuperación comparativa y exportación PDF/PNG/JPEG/WebP.
 7. **Paridad y retirada del editor WebView:** solo tras pruebas de regresión, migración de proyectos y validación en dispositivo físico.
