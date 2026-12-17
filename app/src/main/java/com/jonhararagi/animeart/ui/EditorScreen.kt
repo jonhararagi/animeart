@@ -117,6 +117,7 @@ fun EditorScreen(
 
     val state = editor.state
     val imageAssetPaths = state.document.layers
+        .filter { it.visible }
         .mapNotNull { (it.content as? LayerContent.Image)?.uri }
         .distinct()
     val imageBitmaps by produceState(
@@ -124,9 +125,15 @@ fun EditorScreen(
         imageAssetPaths
     ) {
         value = withContext(Dispatchers.IO) {
-            imageAssetPaths.mapNotNull { path ->
-                imageImporter.decodeBitmap(path)?.let { bitmap -> path to bitmap.asImageBitmap() }
-            }.toMap()
+            val decoded = linkedMapOf<String, ImageBitmap>()
+            var remainingPixels = MAX_VISIBLE_IMAGE_DECODE_PIXELS
+            for (path in imageAssetPaths) {
+                if (remainingPixels <= 0L) break
+                val bitmap = imageImporter.decodeBitmap(path, remainingPixels) ?: continue
+                decoded[path] = bitmap.asImageBitmap()
+                remainingPixels -= bitmap.width.toLong() * bitmap.height.toLong()
+            }
+            decoded
         }
     }
 
@@ -486,6 +493,8 @@ private fun LayerPanel(
         )
     }
 }
+
+private const val MAX_VISIBLE_IMAGE_DECODE_PIXELS = 24_000_000L
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStroke(stroke: Stroke, layerOpacity: Float) {
     if (stroke.points.isEmpty()) return
