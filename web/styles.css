@@ -6452,3 +6452,21 @@ dialog::backdrop {
 @media (prefers-reduced-motion: reduce) {
   .design-library-card, .creative-card, .brand-launch-action { transition: none !important; }
 }
+
+
+/* KapiArt mobile target law: keep primary dock controls usable on compact phones. */
+@media (max-width: 920px) {
+  body > .mobile-touch-dock button {
+    min-height: 48px !important;
+  }
+}
+@media (max-width: 380px) {
+  body > .mobile-touch-dock {
+    min-height: 110px !important;
+    max-height: 114px !important;
+    grid-template-rows: repeat(2, minmax(48px, 1fr)) !important;
+  }
+  body > .mobile-touch-dock button {
+    min-height: 48px !important;
+  }
+}
