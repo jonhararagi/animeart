@@ -136,18 +136,18 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("Pantalla detectada", style = MaterialTheme.typography.titleMedium)
-                    Text("Resolución: \${diagnostics.widthPixels} × \${diagnostics.heightPixels} px")
-                    Text("Densidad Android: \${diagnostics.densityDpi} dpi")
+                    Text("Resolución: ${diagnostics.widthPixels} × ${diagnostics.heightPixels} px")
+                    Text("Densidad Android: ${diagnostics.densityDpi} dpi")
                     Text(
                         if (diagnostics.refreshRateHz > 0f) {
-                            "Frecuencia informada: \${(diagnostics.refreshRateHz * 10f).toInt() / 10f} Hz"
+                            "Frecuencia informada: ${(diagnostics.refreshRateHz * 10f).toInt() / 10f} Hz"
                         } else {
                             "Frecuencia informada: no disponible"
                         }
                     )
-                    Text("Umbral de movimiento del sistema: \${diagnostics.touchSlopPixels} px")
+                    Text("Umbral de movimiento del sistema: ${diagnostics.touchSlopPixels} px")
                     Text(
-                        "Velocidad mínima de gesto: \${diagnostics.minimumFlingVelocityPixels} px/s",
+                        "Velocidad mínima de gesto: ${diagnostics.minimumFlingVelocityPixels} px/s",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
@@ -200,11 +200,11 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Objetivos: \${tapErrorsDp.size}/9")
+                        Text("Objetivos: ${tapErrorsDp.size}/9")
                         Text("Fuera de zona: $missedTaps")
                     }
                     Text(
-                        averageErrorDp?.let { "Desplazamiento medio: \${(it * 10f).toInt() / 10f} dp" }
+                        averageErrorDp?.let { "Desplazamiento medio: ${(it * 10f).toInt() / 10f} dp" }
                             ?: "Todavía no hay mediciones suficientes.",
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -255,7 +255,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         }
                     }
 
-                    Text("Estabilización del pincel: \${(profile.strokeStabilization * 100).toInt()}%")
+                    Text("Estabilización del pincel: ${(profile.strokeStabilization * 100).toInt()}%")
                     Slider(
                         value = profile.strokeStabilization,
                         onValueChange = {
@@ -265,7 +265,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         valueRange = 0f..0.8f
                     )
 
-                    Text("Respuesta del zoom: \${(profile.zoomSensitivity * 100).toInt()}%")
+                    Text("Respuesta del zoom: ${(profile.zoomSensitivity * 100).toInt()}%")
                     Slider(
                         value = profile.zoomSensitivity,
                         onValueChange = {
@@ -275,7 +275,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         valueRange = 0.7f..1.4f
                     )
 
-                    Text("Tamaño de controles: \${(profile.touchTargetScale * 100).toInt()}%")
+                    Text("Tamaño de controles: ${(profile.touchTargetScale * 100).toInt()}%")
                     Slider(
                         value = profile.touchTargetScale,
                         onValueChange = {
@@ -287,7 +287,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
 
                     if (recommendedProfile != null) {
                         Text(
-                            "Recomendación según esta prueba: \${
+                            "Recomendación según esta prueba: ${
                                 when (recommendedMode) {
                                     TouchProfileMode.PRECISION -> "Precisión"
                                     TouchProfileMode.FAST -> "Rápido"
