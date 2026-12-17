@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.*
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -45,6 +46,12 @@ fun EditorScreen(
     var renameText by remember { mutableStateOf("") }
     fun refresh() { tick++ }
 
+    DisposableEffect(projectId, projectName) {
+        onDispose {
+            runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+        }
+    }
+
     val state = editor.state
 
     val selectedLayer = state.document.layers.firstOrNull { it.id == state.selectedLayerId }
@@ -57,7 +64,11 @@ fun EditorScreen(
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (onBack != null) {
-                    TextButton(onClick = onBack) { Text("Volver") }
+                    TextButton(onClick = {
+                        runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+                            .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
+                        onBack()
+                    }) { Text("Volver") }
                 }
                 Column(Modifier.weight(1f)) {
                     Text("KapiArt Studio", style = MaterialTheme.typography.titleMedium)
@@ -67,7 +78,11 @@ fun EditorScreen(
             Row {
                 TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo()) { Text("↶") }
                 TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo()) { Text("↷") }
-                TextButton(onClick = { persistence.saveProject(projectId, projectName, editor.state.document) }) { Text("Guardar") }
+                TextButton(onClick = {
+                    runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
+                        .onSuccess { Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
+                }) { Text("Guardar") }
             }
         }
 
@@ -228,8 +243,11 @@ fun EditorScreen(
             }) {
                 drawRect(
                     Color.White,
-                    topLeft = Offset(center.x - 540f, center.y - 540f),
-                    size = Size(1080f, 1080f)
+                    topLeft = Offset(
+                        center.x - state.document.width / 2f,
+                        center.y - state.document.height / 2f
+                    ),
+                    size = Size(state.document.width.toFloat(), state.document.height.toFloat())
                 )
                 state.document.layers.filter { it.visible }.forEach { layer ->
                     val drawing = layer.content as? LayerContent.Drawing ?: return@forEach
