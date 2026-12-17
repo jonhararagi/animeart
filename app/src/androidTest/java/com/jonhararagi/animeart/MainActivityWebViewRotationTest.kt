@@ -1,23 +1,36 @@
 package com.jonhararagi.animeart
 
+import android.content.Intent
 import android.view.View
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MainActivityWebViewRotationTest {
+
+    @Test
+    fun appStartsInNativeProjectLibraryWithoutCreatingAWebView() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertNull(findWebView(activity.window.decorView))
+            }
+        }
+    }
+
     @Test
     fun androidLoadsTheCurrentWebEditorWithCropFlipAndExportControls() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        launchFullEditor().use { scenario ->
             val webView = waitForWebView(scenario)
             waitUntil(scenario, timeoutMs = 10_000) {
                 findWebView(it.window.decorView)?.progress == 100
@@ -44,7 +57,7 @@ class MainActivityWebViewRotationTest {
 
     @Test
     fun activityRecreationRestoresWebViewNavigationState() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        launchFullEditor().use { scenario ->
             val initialWebView = waitForWebView(scenario)
             assertNotNull(initialWebView)
 
@@ -70,6 +83,13 @@ class MainActivityWebViewRotationTest {
                 )
             }
         }
+    }
+
+    private fun launchFullEditor(): ActivityScenario<MainActivity> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_OPEN_FULL_EDITOR, true)
+        return ActivityScenario.launch(intent)
     }
 
     private fun waitForWebView(scenario: ActivityScenario<MainActivity>): WebView {
