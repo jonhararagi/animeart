@@ -28,6 +28,9 @@ KapiArt debe ser una aplicación Android que pueda instalarse, abrirse, crear pr
 4. La biblioteca permite listar, abrir, duplicar y borrar proyectos locales.
 5. La persistencia conserva capas, transformaciones, trazos, contenido tipado y metadatos del documento dentro del modelo actual.
 6. El editor completo existente queda disponible mediante una acción explícita de compatibilidad mientras las herramientas se migran.
+7. Se incorpora una pantalla nativa de diagnóstico de pantalla y tacto, accesible desde la biblioteca y el editor.
+8. El diagnóstico muestra resolución, densidad, frecuencia informada y umbrales de gesto que Android expone a la aplicación; permite medir nueve objetivos táctiles y observar multitáctil.
+9. Los perfiles Precisión, Equilibrado y Rápido se guardan localmente; sus ajustes modifican la estabilización del pincel, la respuesta del zoom y el tamaño de los controles del editor nativo.
 
 ## Arquitectura objetivo
 
