@@ -18,7 +18,7 @@ data class Stroke(
 
 sealed interface LayerContent {
     data object Empty : LayerContent
-    data class Image(val uri: String) : LayerContent
+    data class Image(val uri: String, val width: Int = 0, val height: Int = 0) : LayerContent
     data class Reference(val uri: String) : LayerContent
     data class Text(val value: String) : LayerContent
     data class Shape(val type: String) : LayerContent
