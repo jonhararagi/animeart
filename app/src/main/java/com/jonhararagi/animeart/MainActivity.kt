@@ -425,7 +425,8 @@ class MainActivity : ComponentActivity() {
                             initialDocument = recovery.document,
                             projectId = LEGACY_RECOVERY_PROJECT_ID,
                             projectName = "Recuperación local",
-                            onBack = { showNativeHome() }
+                            onBack = { showNativeHome() },
+                            onSave = { document -> ProjectPersistence(this@MainActivity).save(LEGACY_RECOVERY_PROJECT_ID, document) }
                         )
                         RecoveryResult.Missing -> EditorScreen(
                             initialDocument = CanvasDocument(),
