@@ -21,6 +21,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
@@ -218,6 +219,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val currentWebView = webView
+                if (currentWebView == null) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                } else if (currentWebView.canGoBack()) {
+                    currentWebView.goBack()
+                } else {
+                    currentWebView.stopLoading()
+                    (currentWebView.parent as? ViewGroup)?.removeView(currentWebView)
+                    currentWebView.destroy()
+                    webView = null
+                    intent.removeExtra(EXTRA_OPEN_FULL_EDITOR)
+                    showNativeHome()
+                }
+            }
+        })
         if (intent.getBooleanExtra(EXTRA_OPEN_FULL_EDITOR, false)) {
             showWebEditor(savedInstanceState)
         } else {
