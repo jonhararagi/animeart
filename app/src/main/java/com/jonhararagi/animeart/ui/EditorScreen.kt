@@ -45,6 +45,8 @@ import com.jonhararagi.animeart.editor.DrawingEditor
 import com.jonhararagi.animeart.editor.LayerTransformMath
 import com.jonhararagi.animeart.editor.ViewportTransform
 import com.jonhararagi.animeart.persistence.ProjectPersistence
+import com.jonhararagi.animeart.touch.TouchCalibrationProfile
+import com.jonhararagi.animeart.touch.TouchCalibrationRepository
 import kotlin.math.max
 import kotlin.math.min
 
@@ -54,16 +56,19 @@ fun EditorScreen(
     projectId: String = "default",
     projectName: String = "Mi diseño",
     onBack: (() -> Unit)? = null,
-    onSave: ((CanvasDocument) -> Unit)? = null
+    onSave: ((CanvasDocument) -> Unit)? = null,
+    onOpenTouchSettings: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val persistence = remember { ProjectPersistence(context) }
     val imageImporter = remember { ImageImporter(context) }
+    val touchProfile = remember { TouchCalibrationRepository(context).load() }
     val editor = remember { DrawingEditor(EditorState(document = initialDocument)) }
     val coroutineScope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     var canvasFitApplied by remember(projectId) { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
+    var lastSmoothedDocumentPoint by remember { mutableStateOf<Offset?>(null) }
     fun refresh() { tick++ }
     val saveCurrent: () -> Unit = {
         if (onSave != null) onSave.invoke(editor.state.document)
@@ -173,6 +178,9 @@ fun EditorScreen(
                 }
             }
             Row {
+                if (onOpenTouchSettings != null) {
+                    TextButton(onClick = onOpenTouchSettings) { Text("Tacto") }
+                }
                 TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo()) { Text("↶") }
                 TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo()) { Text("↷") }
                 TextButton(onClick = {
@@ -192,22 +200,26 @@ fun EditorScreen(
             FilterChip(
                 selected = state.activeTool == EditorTool.DRAW,
                 onClick = { editor.setTool(EditorTool.DRAW); refresh() },
-                label = { Text("Pincel") }
+                label = { Text("Pincel") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
             )
             FilterChip(
                 selected = state.activeTool == EditorTool.ERASE,
                 onClick = { editor.setTool(EditorTool.ERASE); refresh() },
-                label = { Text("Borrador") }
+                label = { Text("Borrador") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
             )
             FilterChip(
                 selected = state.activeTool == EditorTool.PAN,
                 onClick = { editor.setTool(EditorTool.PAN); refresh() },
-                label = { Text("Pan") }
+                label = { Text("Pan") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
             )
             FilterChip(
                 selected = state.activeTool == EditorTool.SELECT,
                 onClick = { editor.setTool(EditorTool.SELECT); refresh() },
-                label = { Text("Transformar") }
+                label = { Text("Transformar") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
             )
             FilterChip(
                 selected = false,
@@ -276,7 +288,7 @@ fun EditorScreen(
                         Modifier
                     }
                 )
-                .pointerInput(state.activeTool, state.selectedLayerId, state.viewport, state.document.width, state.document.height) {
+                .pointerInput(state.activeTool, state.selectedLayerId, state.viewport, state.document.width, state.document.height, touchProfile) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var navigation = false
@@ -289,6 +301,7 @@ fun EditorScreen(
                                     transforming -> editor.commitLayerTransformGesture()
                                     !navigation -> editor.commitStroke()
                                 }
+                                lastSmoothedDocumentPoint = null
                                 refresh()
                                 break
                             }
@@ -298,7 +311,8 @@ fun EditorScreen(
                                     editor.beginLayerTransformGesture()
                                     transforming = true
                                 }
-                                val zoom = if (pressed.size >= 2) event.calculateZoom() else 1f
+                                val rawZoom = if (pressed.size >= 2) event.calculateZoom() else 1f
+                                val zoom = 1f + (rawZoom - 1f) * touchProfile.zoomSensitivity
                                 val rotation = if (pressed.size >= 2) event.calculateRotation() else 0f
                                 val pan = event.calculatePan() / editor.state.viewport.scale.coerceAtLeast(0.0001f)
                                 editor.updateLayerTransformGesture(pan, zoom, rotation)
@@ -309,7 +323,9 @@ fun EditorScreen(
 
                             if (pressed.size >= 2) {
                                 if (!navigation) { editor.cancelStroke(); navigation = true }
-                                val zoom = event.calculateZoom()
+                                lastSmoothedDocumentPoint = null
+                                val rawZoom = event.calculateZoom()
+                                val zoom = 1f + (rawZoom - 1f) * touchProfile.zoomSensitivity
                                 val pan = event.calculatePan()
                                 val center = event.calculateCentroid(useCurrent = false)
                                 val old = editor.state.viewport
@@ -346,8 +362,16 @@ fun EditorScreen(
                                     state.document.width,
                                     state.document.height
                                 )
-                                if (editor.activeStroke() == null) editor.beginStroke(documentPoint)
-                                else editor.appendStrokePoint(documentPoint)
+                                if (editor.activeStroke() == null) {
+                                    editor.beginStroke(documentPoint)
+                                    lastSmoothedDocumentPoint = documentPoint
+                                } else {
+                                    val previousPoint = lastSmoothedDocumentPoint ?: documentPoint
+                                    val response = (1f - touchProfile.strokeStabilization).coerceIn(0.15f, 1f)
+                                    val filteredPoint = previousPoint + (documentPoint - previousPoint) * response
+                                    editor.appendStrokePoint(filteredPoint)
+                                    lastSmoothedDocumentPoint = filteredPoint
+                                }
                             }
                             change.consume()
                             refresh()
