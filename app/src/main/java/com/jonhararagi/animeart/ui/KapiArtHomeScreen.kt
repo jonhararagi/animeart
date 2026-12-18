@@ -55,9 +55,19 @@ fun KapiArtHomeScreen(
     var projects by remember { mutableStateOf(emptyList<LocalProjectSummary>()) }
     var isLoading by remember { mutableStateOf(true) }
     var isBusy by remember { mutableStateOf(false) }
+    var legacyRecovery by remember { mutableStateOf<CanvasDocument?>(null) }
+    var legacyRecoveryUnreadable by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(repository) {
-        projects = withContext(Dispatchers.IO) { repository.listProjects() }
+        val libraryState = withContext(Dispatchers.IO) {
+            repository.listProjects() to repository.loadDocument()
+        }
+        projects = libraryState.first
+        when (val recovery = libraryState.second) {
+            is RecoveryResult.Loaded -> legacyRecovery = recovery.document
+            RecoveryResult.Failed -> legacyRecoveryUnreadable = true
+            RecoveryResult.Missing -> Unit
+        }
         isLoading = false
     }
     var projectName by remember { mutableStateOf("Mi primer diseño") }
@@ -190,6 +200,65 @@ fun KapiArtHomeScreen(
             ) {
                 Text("Mis diseños", style = MaterialTheme.typography.titleLarge)
                 Text("${projects.size}/40", style = MaterialTheme.typography.labelMedium)
+            }
+
+            if (legacyRecovery != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Encontramos un documento anterior", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Podés importarlo a la biblioteca nativa. La recuperación original se conserva hasta verificar que la copia se haya guardado correctamente.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Button(
+                            enabled = !isBusy && !isLoading && projects.size < 40,
+                            onClick = {
+                                val document = legacyRecovery ?: return@Button
+                                coroutineScope.launch {
+                                    isBusy = true
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val migrated = repository.createProject("Proyecto recuperado", document)
+                                            val verified = repository.loadProject(migrated.id)
+                                            if (verified !is RecoveryResult.Loaded || verified.document != document) {
+                                                repository.deleteProject(migrated.id)
+                                                error("No se pudo verificar la copia migrada.")
+                                            }
+                                            repository.clearRecovery()
+                                            migrated to repository.listProjects()
+                                        }
+                                    }.onSuccess { (summary, refreshed) ->
+                                        projects = refreshed
+                                        legacyRecovery = null
+                                        errorMessage = null
+                                        onOpenEditor(summary, document)
+                                    }.onFailure {
+                                        errorMessage = it.message ?: "No se pudo importar el documento anterior."
+                                    }
+                                    isBusy = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp)
+                        ) { Text("Importar a la biblioteca") }
+                    }
+                }
+            } else if (legacyRecoveryUnreadable) {
+                Card(Modifier.fillMaxWidth()) {
+                    Text(
+                        "Hay datos de recuperación anteriores que no se pueden interpretar. Se conservaron sin modificar.",
+                        modifier = Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
 
             if (isLoading) {
