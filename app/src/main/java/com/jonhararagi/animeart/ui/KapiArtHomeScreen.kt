@@ -60,6 +60,7 @@ fun KapiArtHomeScreen(
     val coroutineScope = rememberCoroutineScope()
     LaunchedEffect(repository) {
         val libraryState = withContext(Dispatchers.IO) {
+            repository.cleanupOrphanedImages()
             repository.listProjects() to repository.loadDocument()
         }
         projects = libraryState.first
