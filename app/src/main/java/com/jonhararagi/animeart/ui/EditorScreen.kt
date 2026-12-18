@@ -57,7 +57,7 @@ fun EditorScreen(
     projectName: String = "Mi diseño",
     onBack: (() -> Unit)? = null,
     onSave: ((CanvasDocument) -> Unit)? = null,
-    onOpenTouchSettings: (() -> Unit)? = null
+    onOpenTouchSettings: ((CanvasDocument) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val persistence = remember { ProjectPersistence(context) }
@@ -69,6 +69,7 @@ fun EditorScreen(
     var canvasFitApplied by remember(projectId) { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var lastSmoothedDocumentPoint by remember { mutableStateOf<Offset?>(null) }
+    var showLayersPanel by remember { mutableStateOf(false) }
     fun refresh() { tick++ }
     val saveCurrent: () -> Unit = {
         if (onSave != null) onSave.invoke(editor.state.document)
@@ -81,6 +82,21 @@ fun EditorScreen(
                 .onFailure {
                     Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
                 }
+        }
+    }
+    val openTouchSettings: () -> Unit = {
+        val snapshot = editor.state.document
+        coroutineScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    if (onSave != null) onSave.invoke(snapshot)
+                    else persistence.saveProject(projectId, projectName, snapshot)
+                }
+            }.onSuccess {
+                onOpenTouchSettings?.invoke(snapshot)
+            }.onFailure {
+                Toast.makeText(context, it.message ?: "No se pudo guardar antes de abrir los ajustes táctiles.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -115,14 +131,6 @@ fun EditorScreen(
         }
     }
 
-    DisposableEffect(projectId, projectName, onSave) {
-        onDispose {
-            if (onSave == null) {
-                runCatching { persistence.saveProject(projectId, projectName, editor.state.document) }
-            }
-        }
-    }
-
     val state = editor.state
 
     LaunchedEffect(state.document, projectId, onSave) {
@@ -147,20 +155,23 @@ fun EditorScreen(
         .mapNotNull { (it.content as? LayerContent.Image)?.uri }
         .distinct()
     val imageBitmaps by produceState(emptyMap<String, ImageBitmap>(), imageAssetPaths) {
-        value = withContext(Dispatchers.IO) {
-            val decoded = linkedMapOf<String, ImageBitmap>()
+        val decoded = withContext(Dispatchers.IO) {
+            val result = linkedMapOf<String, ImageBitmap>()
             var remainingPixels = MAX_VISIBLE_IMAGE_DECODE_PIXELS
             for (path in imageAssetPaths) {
                 if (remainingPixels <= 0L) break
                 val bitmap = imageImporter.decodeBitmap(path, remainingPixels) ?: continue
-                decoded[path] = bitmap.asImageBitmap()
+                result[path] = bitmap.asImageBitmap()
                 remainingPixels -= bitmap.width.toLong() * bitmap.height.toLong()
             }
-            decoded
+            result
         }
+        value = decoded
     }
 
     val selectedLayer = state.document.layers.firstOrNull { it.id == state.selectedLayerId }
+    val selectionColor = MaterialTheme.colorScheme.primary
+    val canvasBackground = MaterialTheme.colorScheme.surfaceVariant
 
     LaunchedEffect(state.selectedLayerId, selectedLayer?.name) {
         renameText = selectedLayer?.name.orEmpty()
@@ -177,9 +188,16 @@ fun EditorScreen(
                     Text(projectName, style = MaterialTheme.typography.labelSmall)
                 }
             }
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(
+                    onClick = { showLayersPanel = !showLayersPanel },
+                    modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+                ) { Text(if (showLayersPanel) "Ocultar capas" else "Capas") }
                 if (onOpenTouchSettings != null) {
-                    TextButton(onClick = onOpenTouchSettings) { Text("Tacto") }
+                    TextButton(
+                        onClick = openTouchSettings,
+                        modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+                    ) { Text("Tacto") }
                 }
                 TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo()) { Text("↶") }
                 TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo()) { Text("↷") }
@@ -193,43 +211,7 @@ fun EditorScreen(
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            FilterChip(
-                selected = state.activeTool == EditorTool.DRAW,
-                onClick = { editor.setTool(EditorTool.DRAW); refresh() },
-                label = { Text("Pincel") },
-                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
-            )
-            FilterChip(
-                selected = state.activeTool == EditorTool.ERASE,
-                onClick = { editor.setTool(EditorTool.ERASE); refresh() },
-                label = { Text("Borrador") },
-                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
-            )
-            FilterChip(
-                selected = state.activeTool == EditorTool.PAN,
-                onClick = { editor.setTool(EditorTool.PAN); refresh() },
-                label = { Text("Pan") },
-                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
-            )
-            FilterChip(
-                selected = state.activeTool == EditorTool.SELECT,
-                onClick = { editor.setTool(EditorTool.SELECT); refresh() },
-                label = { Text("Transformar") },
-                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
-            )
-            FilterChip(
-                selected = false,
-                onClick = { imagePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
-                label = { Text("＋ Imagen") },
-                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
-            )
-        }
-
-        LayerPanel(
+        if (showLayersPanel) LayerPanel(
             state = state,
             renameText = renameText,
             onRenameText = { renameText = it },
@@ -246,26 +228,9 @@ fun EditorScreen(
             onDelete = { editor.deleteSelectedLayer(); refresh() },
             onUp = { editor.moveSelectedLayerUp(); refresh() },
             onDown = { editor.moveSelectedLayerDown(); refresh() },
-            onOpacity = { editor.setLayerOpacity(it); refresh() }
+            onOpacity = { editor.setLayerOpacity(it); refresh() },
+            touchTargetScale = touchProfile.touchTargetScale
         )
-
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0xFF111111L, 0xFFFF3355L, 0xFF3366FFL, 0xFF22AA66L, 0xFFFFFFFFL).forEach { color ->
-                Button(
-                    onClick = { editor.setColor(color); refresh() },
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.size(42.dp)
-                ) { Text("●", color = Color(color.toInt())) }
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Pincel " + state.brushSize.toInt())
-                Slider(value = state.brushSize, onValueChange = { editor.setBrushSize(it); refresh() }, valueRange = 1f..80f)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Opacidad pincel " + (state.brushOpacity * 100).toInt() + "%")
-                Slider(value = state.brushOpacity, onValueChange = { editor.setBrushOpacity(it); refresh() }, valueRange = 0.05f..1f)
-            }
-        }
 
         Canvas(
             Modifier.fillMaxWidth().weight(1f)
@@ -380,7 +345,7 @@ fun EditorScreen(
                     }
                 }
         ) {
-            drawRect(Color(0xFFF3F3F3))
+            drawRect(canvasBackground)
             val viewport = state.viewport
             val center = Offset(size.width / 2f, size.height / 2f)
             val documentTopLeft = Offset(
@@ -410,7 +375,7 @@ fun EditorScreen(
                             }) {
                                 content.strokes.forEach { stroke -> drawStroke(stroke, layer.opacity) }
                                 if (layer.id == state.selectedLayerId && state.activeTool == EditorTool.SELECT) {
-                                    drawSelectionOverlay(content)
+                                    drawSelectionOverlay(content, selectionColor)
                                 }
                             }
                         }
@@ -432,7 +397,7 @@ fun EditorScreen(
                                 )
                                 if (layer.id == state.selectedLayerId && state.activeTool == EditorTool.SELECT) {
                                     drawRect(
-                                        color = Color(0xFF3366FF),
+                                        color = selectionColor,
                                         topLeft = Offset.Zero,
                                         size = Size(imageWidth.toFloat(), imageHeight.toFloat()),
                                         style = DrawStroke(width = 2f)
@@ -458,6 +423,60 @@ fun EditorScreen(
                     }
                 }
             }
+        }
+
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0xFF241A19L, 0xFF4C352FL, 0xFFF2A2A0L, 0xFFE6817BL, 0xFFFFF4EBL).forEach { color ->
+                Button(
+                    onClick = { editor.setColor(color); refresh() },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.size((48f * touchProfile.touchTargetScale).dp)
+                ) { Text("●", color = Color(color.toInt())) }
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Pincel " + state.brushSize.toInt())
+                Slider(value = state.brushSize, onValueChange = { editor.setBrushSize(it); refresh() }, valueRange = 1f..80f)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Opacidad pincel " + (state.brushOpacity * 100).toInt() + "%")
+                Slider(value = state.brushOpacity, onValueChange = { editor.setBrushOpacity(it); refresh() }, valueRange = 0.05f..1f)
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            FilterChip(
+                selected = state.activeTool == EditorTool.DRAW,
+                onClick = { editor.setTool(EditorTool.DRAW); refresh() },
+                label = { Text("Pincel") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+            )
+            FilterChip(
+                selected = state.activeTool == EditorTool.ERASE,
+                onClick = { editor.setTool(EditorTool.ERASE); refresh() },
+                label = { Text("Borrador") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+            )
+            FilterChip(
+                selected = state.activeTool == EditorTool.PAN,
+                onClick = { editor.setTool(EditorTool.PAN); refresh() },
+                label = { Text("Pan") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+            )
+            FilterChip(
+                selected = state.activeTool == EditorTool.SELECT,
+                onClick = { editor.setTool(EditorTool.SELECT); refresh() },
+                label = { Text("Transformar") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+            )
+            FilterChip(
+                selected = false,
+                onClick = { imagePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) },
+                label = { Text("＋ Imagen") },
+                modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+            )
         }
 
         Row(
@@ -486,11 +505,15 @@ private fun LayerPanel(
     onDelete: () -> Unit,
     onUp: () -> Unit,
     onDown: () -> Unit,
-    onOpacity: (Float) -> Unit
+    onOpacity: (Float) -> Unit,
+    touchTargetScale: Float
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button(onClick = onCreate) { Text("+ Capa") }
+            Button(
+                onClick = onCreate,
+                modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)
+            ) { Text("+ Capa") }
             OutlinedTextField(
                 value = renameText,
                 onValueChange = onRenameText,
@@ -498,24 +521,27 @@ private fun LayerPanel(
                 singleLine = true,
                 label = { Text("Nombre") }
             )
-            TextButton(onClick = onRename) { Text("Renombrar") }
+            TextButton(
+                onClick = onRename,
+                modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)
+            ) { Text("Renombrar") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onDuplicate, enabled = state.selectedLayerId != null) { Text("Duplicar") }
-            TextButton(onClick = onDelete, enabled = state.document.layers.size > 1) { Text("Eliminar") }
-            TextButton(onClick = onUp) { Text("↑") }
-            TextButton(onClick = onDown) { Text("↓") }
+            TextButton(onClick = onDuplicate, enabled = state.selectedLayerId != null, modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)) { Text("Duplicar") }
+            TextButton(onClick = onDelete, enabled = state.document.layers.size > 1, modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)) { Text("Eliminar") }
+            TextButton(onClick = onUp, modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)) { Text("↑") }
+            TextButton(onClick = onDown, modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)) { Text("↓") }
         }
         LazyColumn(Modifier.heightIn(max = 150.dp)) {
             items(state.document.layers.asReversed(), key = { it.id }) { layer ->
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().heightIn(min = (48f * touchTargetScale).dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    TextButton(onClick = { onVisibility(layer.id, !layer.visible) }) {
+                    TextButton(onClick = { onVisibility(layer.id, !layer.visible) }, modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)) {
                         Text(if (layer.visible) "👁" else "·")
                     }
-                    TextButton(onClick = { onLock(layer.id, !layer.locked) }) {
+                    TextButton(onClick = { onLock(layer.id, !layer.locked) }, modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)) {
                         Text(if (layer.locked) "🔒" else "🔓")
                     }
                     Text(
@@ -524,7 +550,7 @@ private fun LayerPanel(
                         style = if (layer.id == state.selectedLayerId) MaterialTheme.typography.labelLarge
                         else MaterialTheme.typography.bodyMedium
                     )
-                    TextButton(onClick = { onSelect(layer.id) }) {
+                    TextButton(onClick = { onSelect(layer.id) }, modifier = Modifier.heightIn(min = (48f * touchTargetScale).dp)) {
                         Text(if (layer.id == state.selectedLayerId) "●" else "○")
                     }
                 }
@@ -556,7 +582,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStroke(stroke: 
     )
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelectionOverlay(drawing: LayerContent.Drawing) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelectionOverlay(drawing: LayerContent.Drawing, selectionColor: Color) {
     val points = drawing.strokes.flatMap { it.points }
     if (points.isEmpty()) return
     val minX = points.minOf { it.x }
@@ -564,7 +590,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelectionOverla
     val maxX = points.maxOf { it.x }
     val maxY = points.maxOf { it.y }
     drawRect(
-        color = Color(0xFF3366FF),
+        color = selectionColor,
         topLeft = Offset(minX, minY),
         size = Size((maxX - minX).coerceAtLeast(1f), (maxY - minY).coerceAtLeast(1f)),
         style = DrawStroke(width = 2f)
