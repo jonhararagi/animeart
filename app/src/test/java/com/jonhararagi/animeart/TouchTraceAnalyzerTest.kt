@@ -52,8 +52,10 @@ class TouchTraceAnalyzerTest {
 
     @Test
     fun traceAdvisorSelectsSmoothingProfileFromObservedPath() {
-        val precisionSamples = (0 until 10).map { index ->
-            TouchTraceSample(index.toFloat(), if (index % 2 == 0) 18f else -18f, index * 20L, 1f, "Touch")
+        // Use both endpoints on the guide so the alternating path has an unambiguous
+        // horizontal reference axis and a deviation above the Precision threshold.
+        val precisionSamples = (0..10).map { index ->
+            TouchTraceSample(index.toFloat(), if (index % 2 == 0) 30f else -30f, index * 20L, 1f, "Touch")
         }
         val fastSamples = (0 until 10).map { index ->
             TouchTraceSample(index.toFloat() * 8f, 0f, index * 16L, 1f, "Stylus")
