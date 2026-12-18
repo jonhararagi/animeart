@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 enum class TouchProfileMode {
     PRECISION,
@@ -96,12 +98,86 @@ class TouchCalibrationRepository(context: Context) {
     }
 }
 
+data class TouchTraceSample(
+    val xPixels: Float,
+    val yPixels: Float,
+    val uptimeMillis: Long,
+    val pressure: Float,
+    val pointerType: String
+)
+
+data class TouchTraceMetrics(
+    val sampleCount: Int,
+    val elapsedMillis: Long,
+    val meanDeviationDp: Float,
+    val averageEventIntervalMillis: Float,
+    val maximumEventIntervalMillis: Long,
+    val averagePressure: Float,
+    val pointerTypes: Set<String>
+)
+
+object TouchTraceAnalyzer {
+    fun analyze(samples: List<TouchTraceSample>, density: Float): TouchTraceMetrics? {
+        if (samples.size < 2 || !density.isFinite() || density <= 0f) return null
+
+        val first = samples.first()
+        val last = samples.last()
+        val deltaX = last.xPixels - first.xPixels
+        val deltaY = last.yPixels - first.yPixels
+        val lineLength = sqrt(deltaX * deltaX + deltaY * deltaY)
+
+        val deviationPixels = samples.map { sample ->
+            if (lineLength > 0.001f) {
+                abs(
+                    deltaY * sample.xPixels -
+                        deltaX * sample.yPixels +
+                        last.xPixels * first.yPixels -
+                        last.yPixels * first.xPixels
+                ) / lineLength
+            } else {
+                val x = sample.xPixels - first.xPixels
+                val y = sample.yPixels - first.yPixels
+                sqrt(x * x + y * y)
+            }
+        }
+        val intervals = samples.zipWithNext { start, end ->
+            (end.uptimeMillis - start.uptimeMillis).coerceAtLeast(0L)
+        }.filter { it > 0L }
+        val elapsed = (last.uptimeMillis - first.uptimeMillis).coerceAtLeast(0L)
+
+        return TouchTraceMetrics(
+            sampleCount = samples.size,
+            elapsedMillis = elapsed,
+            meanDeviationDp = deviationPixels.average().toFloat() / density,
+            averageEventIntervalMillis = intervals.takeIf { it.isNotEmpty() }
+                ?.average()?.toFloat() ?: 0f,
+            maximumEventIntervalMillis = intervals.maxOrNull() ?: 0L,
+            averagePressure = samples.map { it.pressure.coerceIn(0f, 1.5f) }.average().toFloat(),
+            pointerTypes = samples.map { it.pointerType }.filter { it.isNotBlank() }.toSet()
+        )
+    }
+}
+
 object TouchProfileAdvisor {
+    /**
+     * Tap-to-target distance measures the person's placement accuracy, not the digitizer.
+     * Automatic recommendations therefore use a traced gesture's observed path instead.
+     */
     fun recommend(averageErrorDp: Float?, sampleCount: Int): TouchProfileMode? {
         if (sampleCount < 9 || averageErrorDp == null || !averageErrorDp.isFinite()) return null
         return when {
             averageErrorDp >= 12f -> TouchProfileMode.PRECISION
             averageErrorDp <= 4f -> TouchProfileMode.FAST
+            else -> TouchProfileMode.BALANCED
+        }
+    }
+
+    fun recommendFromTrace(metrics: TouchTraceMetrics?): TouchProfileMode? {
+        if (metrics == null || metrics.sampleCount < 8 || !metrics.meanDeviationDp.isFinite()) return null
+        return when {
+            metrics.meanDeviationDp >= 8f -> TouchProfileMode.PRECISION
+            metrics.meanDeviationDp <= 2.5f &&
+                metrics.maximumEventIntervalMillis <= 60L -> TouchProfileMode.FAST
             else -> TouchProfileMode.BALANCED
         }
     }
