@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -68,7 +69,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
     var missedTaps by remember { mutableIntStateOf(0) }
     var multiTouchObserved by remember { mutableStateOf(false) }
     var maximumPointers by remember { mutableIntStateOf(1) }
-    var traceSamples by remember { mutableStateOf(emptyList<TouchTraceSample>()) }
+    val traceSamples = remember { mutableStateListOf<TouchTraceSample>() }
     var traceMetrics by remember { mutableStateOf<TouchTraceMetrics?>(null) }
 
     val averageErrorDp = tapErrorsDp.values
@@ -125,16 +126,16 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
     }
     val currentOnPointerCount by rememberUpdatedState(onPointerCount)
     val onTraceStart: () -> Unit = {
-        traceSamples = emptyList()
+        traceSamples.clear()
         traceMetrics = null
     }
     val currentOnTraceStart by rememberUpdatedState(onTraceStart)
     val onTraceSample: (TouchTraceSample) -> Unit = { sample ->
-        traceSamples = traceSamples + sample
+        traceSamples.add(sample)
     }
     val currentOnTraceSample by rememberUpdatedState(onTraceSample)
     val onTraceFinished: () -> Unit = {
-        traceMetrics = TouchTraceAnalyzer.analyze(traceSamples, density)
+        traceMetrics = TouchTraceAnalyzer.analyze(traceSamples.toList(), density)
     }
     val currentOnTraceFinished by rememberUpdatedState(onTraceFinished)
 
@@ -338,7 +339,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                     )
                     OutlinedButton(
                         onClick = {
-                            traceSamples = emptyList()
+                            traceSamples.clear()
                             traceMetrics = null
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = (48f * profile.touchTargetScale).dp)
