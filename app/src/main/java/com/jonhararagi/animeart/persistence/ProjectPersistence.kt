@@ -120,6 +120,51 @@ class ProjectPersistence(private val context: Context) {
     fun deleteProject(projectId: String) {
         requireValidProjectId(projectId)
         AtomicFile(projectFile(projectId)).delete()
+        cleanupOrphanedImages()
+    }
+
+    /**
+     * Removes imported images only when no remaining readable project references them.
+     * If any project file is malformed, cleanup is skipped to avoid deleting data that
+     * an unreadable project might still need.
+     *
+     * The caller must run this operation on an IO dispatcher.
+     */
+    fun cleanupOrphanedImages(): Int {
+        val imageDirectory = File(context.filesDir, "kapiart/images").canonicalFile
+        if (!imageDirectory.exists()) return 0
+        val projectFiles = projectsDirectory.listFiles()
+            ?.filter { it.isFile && it.extension == "json" }
+            .orEmpty()
+        val referencedImages = mutableSetOf<String>()
+
+        for (projectFile in projectFiles) {
+            val root = runCatching { JSONObject(projectFile.readText(Charsets.UTF_8)) }
+                .getOrElse { return 0 }
+            val layers = root.optJSONArray("layers") ?: return 0
+            for (index in 0 until layers.length()) {
+                val layer = runCatching { layers.getJSONObject(index) }.getOrElse { return 0 }
+                if (layer.optString("contentType") != "image") continue
+                val relativePath = layer.optString("contentValue")
+                if (
+                    !relativePath.startsWith("images/") ||
+                    relativePath.contains("..") ||
+                    relativePath.contains('\\') ||
+                    relativePath.startsWith('/')
+                ) return 0
+                referencedImages += relativePath
+            }
+        }
+
+        var removed = 0
+        val imageFiles = imageDirectory.listFiles()?.filter { it.isFile }.orEmpty()
+        for (imageFile in imageFiles) {
+            val canonicalFile = runCatching { imageFile.canonicalFile }.getOrNull() ?: continue
+            if (canonicalFile.parentFile != imageDirectory) continue
+            val relativePath = "images/" + canonicalFile.name
+            if (relativePath !in referencedImages && canonicalFile.delete()) removed++
+        }
+        return removed
     }
 
     fun save(projectId: String, document: CanvasDocument) {
