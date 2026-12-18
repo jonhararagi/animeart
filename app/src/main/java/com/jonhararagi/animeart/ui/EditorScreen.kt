@@ -181,7 +181,7 @@ fun EditorScreen(
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (onBack != null) {
-                    TextButton(onClick = saveAndExit) { Text("Volver") }
+                    TextButton(onClick = saveAndExit, modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("Volver") }
                 }
                 Column(Modifier.weight(1f)) {
                     Text("KapiArt Studio", style = MaterialTheme.typography.titleMedium)
@@ -199,15 +199,15 @@ fun EditorScreen(
                         modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
                     ) { Text("Tacto") }
                 }
-                TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo()) { Text("↶") }
-                TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo()) { Text("↷") }
+                TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo(), modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("↶") }
+                TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo(), modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("↷") }
                 TextButton(onClick = {
                     coroutineScope.launch {
                         runCatching { withContext(Dispatchers.IO) { saveCurrent() } }
                             .onSuccess { Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show() }
                             .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
                     }
-                }) { Text("Guardar") }
+                }, modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("Guardar") }
             }
         }
 
