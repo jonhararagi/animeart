@@ -97,7 +97,7 @@ class DrawingEditor(initial: EditorState = EditorState()) {
         executeDocumentCommand(before, after, nextSelection)
     }
 
-    fun beginStroke(point: Offset) {
+    fun beginStroke(point: Offset, pressure: Float = 1f) {
         val layerId = state.selectedLayerId ?: return
         val layer = state.document.layers.firstOrNull { it.id == layerId } ?: return
         if (!layer.visible || layer.locked || state.activeTool !in listOf(EditorTool.DRAW, EditorTool.ERASE)) return
@@ -108,11 +108,11 @@ class DrawingEditor(initial: EditorState = EditorState()) {
             size = state.brushSize,
             opacity = state.brushOpacity,
             tool = if (state.activeTool == EditorTool.ERASE) StrokeTool.ERASER else StrokeTool.BRUSH,
-            points = listOf(StrokePoint(localPoint.x, localPoint.y, timestamp = System.currentTimeMillis()))
+            points = listOf(StrokePoint(localPoint.x, localPoint.y, pressure = pressure.coerceIn(0.05f, 1.5f), timestamp = System.currentTimeMillis()))
         )
     }
 
-    fun appendStrokePoint(point: Offset) {
+    fun appendStrokePoint(point: Offset, pressure: Float = 1f) {
         val current = activeStroke ?: return
         val layer = state.document.layers.firstOrNull { it.id == activeLayerId } ?: return
         val localPoint = LayerTransformMath.inverse(point, layer.transform, LayerTransformMath.contentPivot(layer.content))
@@ -120,7 +120,7 @@ class DrawingEditor(initial: EditorState = EditorState()) {
         if (last != null && (last.x - localPoint.x) * (last.x - localPoint.x) +
             (last.y - localPoint.y) * (last.y - localPoint.y) < 0.25f) return
         activeStroke = current.copy(
-            points = current.points + StrokePoint(localPoint.x, localPoint.y, timestamp = System.currentTimeMillis())
+            points = current.points + StrokePoint(localPoint.x, localPoint.y, pressure = pressure.coerceIn(0.05f, 1.5f), timestamp = System.currentTimeMillis())
         )
     }
 
