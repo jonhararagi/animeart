@@ -154,19 +154,20 @@ fun EditorScreen(
         .filter { it.visible }
         .mapNotNull { (it.content as? LayerContent.Image)?.uri }
         .distinct()
-    val imageBitmaps by produceState(emptyMap<String, ImageBitmap>(), imageAssetPaths) {
-        val decoded = withContext(Dispatchers.IO) {
-            val result = linkedMapOf<String, ImageBitmap>()
+    var imageBitmaps by remember { mutableStateOf(emptyMap<String, ImageBitmap>()) }
+    LaunchedEffect(imageAssetPaths) {
+        imageBitmaps = emptyMap()
+        imageBitmaps = withContext(Dispatchers.IO) {
+            val decoded = linkedMapOf<String, ImageBitmap>()
             var remainingPixels = MAX_VISIBLE_IMAGE_DECODE_PIXELS
             for (path in imageAssetPaths) {
                 if (remainingPixels <= 0L) break
                 val bitmap = imageImporter.decodeBitmap(path, remainingPixels) ?: continue
-                result[path] = bitmap.asImageBitmap()
+                decoded[path] = bitmap.asImageBitmap()
                 remainingPixels -= bitmap.width.toLong() * bitmap.height.toLong()
             }
-            result
+            decoded
         }
-        value = decoded
     }
 
     val selectedLayer = state.document.layers.firstOrNull { it.id == state.selectedLayerId }
