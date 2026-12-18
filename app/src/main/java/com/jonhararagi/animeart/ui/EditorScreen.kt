@@ -256,13 +256,35 @@ fun EditorScreen(
                 )
                 .pointerInput(state.activeTool, state.selectedLayerId, state.viewport, state.document.width, state.document.height, touchProfile) {
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown(requireUnconsumed = false)
                         var navigation = false
                         var transforming = false
+                        if (state.activeTool == EditorTool.DRAW || state.activeTool == EditorTool.ERASE) {
+                            val startPoint = ViewportTransform.screenToDocument(
+                                down.position,
+                                editor.state.viewport,
+                                Offset(size.width / 2f, size.height / 2f),
+                                state.document.width,
+                                state.document.height
+                            )
+                            editor.beginStroke(startPoint, down.pressure)
+                            lastSmoothedDocumentPoint = startPoint
+                        }
                         while (true) {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) {
+                                val released = event.changes.firstOrNull { it.previousPressed && !it.pressed }
+                                if (released != null && !navigation && !transforming && editor.activeStroke() != null) {
+                                    val finalPoint = ViewportTransform.screenToDocument(
+                                        released.position,
+                                        editor.state.viewport,
+                                        Offset(size.width / 2f, size.height / 2f),
+                                        state.document.width,
+                                        state.document.height
+                                    )
+                                    editor.appendStrokePoint(finalPoint, released.pressure)
+                                }
                                 when {
                                     transforming -> editor.commitLayerTransformGesture()
                                     !navigation -> editor.commitStroke()
@@ -329,13 +351,13 @@ fun EditorScreen(
                                     state.document.height
                                 )
                                 if (editor.activeStroke() == null) {
-                                    editor.beginStroke(documentPoint)
+                                    editor.beginStroke(documentPoint, change.pressure)
                                     lastSmoothedDocumentPoint = documentPoint
                                 } else {
                                     val previousPoint = lastSmoothedDocumentPoint ?: documentPoint
                                     val response = (1f - touchProfile.strokeStabilization).coerceIn(0.15f, 1f)
                                     val filteredPoint = previousPoint + (documentPoint - previousPoint) * response
-                                    editor.appendStrokePoint(filteredPoint)
+                                    editor.appendStrokePoint(filteredPoint, change.pressure)
                                     lastSmoothedDocumentPoint = filteredPoint
                                 }
                             }
@@ -568,18 +590,34 @@ private fun LayerPanel(
 private const val MAX_VISIBLE_IMAGE_DECODE_PIXELS = 24_000_000L
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStroke(stroke: Stroke, layerOpacity: Float) {
-    if (stroke.points.isEmpty()) return
-    val path = Path().apply {
-        moveTo(stroke.points.first().x, stroke.points.first().y)
-        stroke.points.drop(1).forEach { lineTo(it.x, it.y) }
+    val points = stroke.points
+    if (points.isEmpty()) return
+    val erasing = stroke.tool == StrokeTool.ERASER
+    val color = if (erasing) Color.Transparent
+    else Color(stroke.colorArgb.toInt()).copy(alpha = stroke.opacity * layerOpacity)
+    val blendMode = if (erasing) BlendMode.Clear else BlendMode.SrcOver
+
+    if (points.size == 1) {
+        drawCircle(
+            color = color,
+            radius = (stroke.size * points.first().pressure.coerceIn(0.05f, 1.5f)) / 2f,
+            center = Offset(points.first().x, points.first().y),
+            blendMode = blendMode
+        )
+        return
     }
-    val color = Color(stroke.colorArgb.toInt()).copy(alpha = stroke.opacity * layerOpacity)
-    drawPath(
-        path = path,
-        color = if (stroke.tool == StrokeTool.ERASER) Color.Transparent else color,
-        style = DrawStroke(width = stroke.size, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        blendMode = if (stroke.tool == StrokeTool.ERASER) BlendMode.Clear else BlendMode.SrcOver
-    )
+
+    points.zipWithNext().forEach { (start, end) ->
+        val pressure = ((start.pressure + end.pressure) / 2f).coerceIn(0.05f, 1.5f)
+        drawLine(
+            color = color,
+            start = Offset(start.x, start.y),
+            end = Offset(end.x, end.y),
+            strokeWidth = (stroke.size * pressure).coerceAtLeast(1f),
+            cap = StrokeCap.Round,
+            blendMode = blendMode
+        )
+    }
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelectionOverlay(drawing: LayerContent.Drawing, selectionColor: Color) {
