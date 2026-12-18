@@ -25,7 +25,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import com.jonhararagi.animeart.ui.KapiArtTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +51,7 @@ import com.jonhararagi.animeart.ui.TouchCalibrationScreen
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
     private var showingNativeEditor: Boolean = false
+    private var nativeTouchBack: (() -> Unit)? = null
     private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingExportBytes: ByteArray? = null
     private var pendingExportName: String = "kapiart.png"
@@ -224,7 +228,11 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val currentWebView = webView
-                if (currentWebView == null && showingNativeEditor) {
+                val touchBack = nativeTouchBack
+                if (currentWebView == null && touchBack != null) {
+                    nativeTouchBack = null
+                    touchBack.invoke()
+                } else if (currentWebView == null && showingNativeEditor) {
                     showNativeHome()
                 } else if (currentWebView == null) {
                     isEnabled = false
@@ -249,13 +257,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showNativeHome() {
+        nativeTouchBack = null
         showingNativeEditor = false
         setContent {
-            MaterialTheme {
-                Surface {
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                     KapiArtHomeScreen(
                         onOpenEditor = { summary, document -> showNativeEditor(summary, document) },
-                        onOpenTouchSettings = { showNativeTouchSettings() },
+                        onOpenTouchSettings = { showNativeTouchSettings { showNativeHome() } },
                         onOpenFullEditor = {
                             intent.putExtra(EXTRA_OPEN_FULL_EDITOR, true)
                             showWebEditor(null)
@@ -266,28 +275,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun showNativeTouchSettings() {
+    private fun showNativeTouchSettings(onBack: () -> Unit) {
         showingNativeEditor = true
+        nativeTouchBack = onBack
         setContent {
-            MaterialTheme {
-                Surface {
-                    TouchCalibrationScreen(onBack = { showNativeHome() })
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                    TouchCalibrationScreen(onBack = {
+                        nativeTouchBack = null
+                        onBack()
+                    })
                 }
             }
         }
     }
 
     private fun showNativeEditor(summary: LocalProjectSummary, document: CanvasDocument) {
+        nativeTouchBack = null
         showingNativeEditor = true
         setContent {
-            MaterialTheme {
-                Surface {
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                     EditorScreen(
                         initialDocument = document,
                         projectId = summary.id,
                         projectName = summary.name,
                         onBack = { showNativeHome() },
-                        onOpenTouchSettings = { showNativeTouchSettings() }
+                        onOpenTouchSettings = { currentDocument ->
+                            showNativeTouchSettings { showNativeEditor(summary, currentDocument) }
+                        }
                     )
                 }
             }
@@ -432,8 +448,8 @@ class MainActivity : ComponentActivity() {
         val recovery = ProjectPersistence(this).loadDocument()
 
         setContent {
-            MaterialTheme {
-                Surface {
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                     when (recovery) {
                         is RecoveryResult.Loaded -> EditorScreen(
                             initialDocument = recovery.document,
