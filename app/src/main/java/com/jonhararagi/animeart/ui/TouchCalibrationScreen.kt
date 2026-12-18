@@ -161,7 +161,10 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                TextButton(onClick = onBack) { Text("Volver") }
+                TextButton(
+                    onClick = onBack,
+                    modifier = Modifier.heightIn(min = (48f * profile.touchTargetScale).dp)
+                ) { Text("Volver") }
             }
 
             Card(Modifier.fillMaxWidth()) {
@@ -285,6 +288,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                                                     pointerType = change.type.toString()
                                                 )
                                             )
+                                            change.consume()
                                         }
                                         if (event.changes.none { it.pressed }) break
                                     }
@@ -363,6 +367,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                                     profile = TouchCalibrationProfile.preset(mode)
                                     repository.save(profile)
                                 },
+                                modifier = Modifier.heightIn(min = (48f * profile.touchTargetScale).dp),
                                 label = {
                                     Text(
                                         when (mode) {
