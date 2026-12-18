@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,9 +23,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +40,9 @@ import com.jonhararagi.animeart.persistence.ProjectPersistence
 import com.jonhararagi.animeart.persistence.RecoveryResult
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun KapiArtHomeScreen(
@@ -46,7 +52,14 @@ fun KapiArtHomeScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { ProjectPersistence(context) }
-    var projects by remember { mutableStateOf(repository.listProjects()) }
+    var projects by remember { mutableStateOf(emptyList<LocalProjectSummary>()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var isBusy by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(repository) {
+        projects = withContext(Dispatchers.IO) { repository.listProjects() }
+        isLoading = false
+    }
     var projectName by remember { mutableStateOf("Mi primer diseño") }
     var widthText by remember { mutableStateOf("1080") }
     var heightText by remember { mutableStateOf("1080") }
@@ -59,11 +72,34 @@ fun KapiArtHomeScreen(
             modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("KapiArt Studio", style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "Tu espacio creativo. Tus proyectos se guardan en este dispositivo.",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    KapiArtMascot(Modifier.width(104.dp).height(116.dp))
+                    Column(
+                        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("KapiArt Studio", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            "Tu taller creativo, siempre a mano.",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Tus diseños se guardan en este dispositivo y siguen disponibles sin conexión.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
 
             Card(Modifier.fillMaxWidth()) {
                 Column(
@@ -100,7 +136,7 @@ fun KapiArtHomeScreen(
                         Text(errorMessage!!, color = MaterialTheme.colorScheme.error)
                     }
                     Button(
-                        enabled = projects.size < 40,
+                        enabled = projects.size < 40 && !isBusy && !isLoading,
                         onClick = {
                             val width = widthText.toIntOrNull()
                             val height = heightText.toIntOrNull()
@@ -110,25 +146,37 @@ fun KapiArtHomeScreen(
                             if (!validDimensions) {
                                 errorMessage = "Usá medidas entre 1 y 8192 px, con un máximo de 40 megapíxeles."
                             } else {
-                                runCatching {
-                                    repository.createProject(
-                                        projectName,
-                                        CanvasDocument(width = width!!, height = height!!)
-                                    )
-                                }.onSuccess { summary ->
-                                    projects = repository.listProjects()
-                                    errorMessage = null
-                                    val loaded = repository.loadProject(summary.id)
-                                    if (loaded is RecoveryResult.Loaded) onOpenEditor(summary, loaded.document)
-                                    else errorMessage = "El proyecto se creó, pero no se pudo volver a abrir."
-                                }.onFailure {
-                                    errorMessage = it.message ?: "No se pudo crear el proyecto."
+                                coroutineScope.launch {
+                                    isBusy = true
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            val summary = repository.createProject(
+                                                projectName,
+                                                CanvasDocument(width = width!!, height = height!!)
+                                            )
+                                            Triple(summary, repository.loadProject(summary.id), repository.listProjects())
+                                        }
+                                    }.onSuccess { (summary, loaded, refreshedProjects) ->
+                                        projects = refreshedProjects
+                                        errorMessage = null
+                                        if (loaded is RecoveryResult.Loaded) onOpenEditor(summary, loaded.document)
+                                        else errorMessage = "El proyecto se creó, pero no se pudo volver a abrir."
+                                    }.onFailure {
+                                        errorMessage = it.message ?: "No se pudo crear el proyecto."
+                                    }
+                                    isBusy = false
                                 }
                             }
                         },
                         modifier = Modifier.fillMaxWidth().sizeIn(minHeight = 48.dp)
                     ) {
-                        Text(if (projects.size < 40) "Crear y empezar a editar" else "Biblioteca completa")
+                        Text(
+                            when {
+                                isBusy -> "Preparando proyecto…"
+                                projects.size < 40 -> "Crear y empezar a editar"
+                                else -> "Biblioteca completa"
+                            }
+                        )
                     }
                     if (projects.size >= 40) {
                         Text("La biblioteca llegó a 40 proyectos. Borrá uno para crear otro.", style = MaterialTheme.typography.bodySmall)
@@ -144,7 +192,17 @@ fun KapiArtHomeScreen(
                 Text("${projects.size}/40", style = MaterialTheme.typography.labelMedium)
             }
 
-            if (projects.isEmpty()) {
+            if (isLoading) {
+                Card(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text("Cargando tu biblioteca local…", modifier = Modifier.padding(top = 8.dp))
+                    }
+                }
+            } else if (projects.isEmpty()) {
                 Card(Modifier.fillMaxWidth()) {
                     Text(
                         "Todavía no hay proyectos guardados. Creá tu primer lienzo para empezar.",
@@ -178,25 +236,37 @@ fun KapiArtHomeScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = {
-                                        when (val loaded = repository.loadProject(project.id)) {
-                                            is RecoveryResult.Loaded -> onOpenEditor(project, loaded.document)
-                                            else -> errorMessage = "No se pudo abrir el proyecto. El archivo original se conservó."
+                                        coroutineScope.launch {
+                                            isBusy = true
+                                            val loaded = withContext(Dispatchers.IO) { repository.loadProject(project.id) }
+                                            if (loaded is RecoveryResult.Loaded) onOpenEditor(project, loaded.document)
+                                            else errorMessage = "No se pudo abrir el proyecto. El archivo original se conservó."
+                                            isBusy = false
                                         }
                                     },
-                                    enabled = project.isReadable,
+                                    enabled = project.isReadable && !isBusy,
                                     modifier = Modifier.weight(1f).sizeIn(minHeight = 48.dp)
                                 ) { Text("Abrir") }
                                 OutlinedButton(
                                     onClick = {
-                                        runCatching { repository.duplicateProject(project.id) }
-                                            .onSuccess { projects = repository.listProjects() }
-                                            .onFailure { errorMessage = it.message ?: "No se pudo duplicar." }
+                                        coroutineScope.launch {
+                                            isBusy = true
+                                            runCatching {
+                                                withContext(Dispatchers.IO) {
+                                                    repository.duplicateProject(project.id)
+                                                    repository.listProjects()
+                                                }
+                                            }.onSuccess { projects = it }
+                                                .onFailure { errorMessage = it.message ?: "No se pudo duplicar." }
+                                            isBusy = false
+                                        }
                                     },
-                                    enabled = project.isReadable && projects.size < 40,
+                                    enabled = project.isReadable && projects.size < 40 && !isBusy,
                                     modifier = Modifier.sizeIn(minHeight = 48.dp)
                                 ) { Text("Copiar") }
                                 OutlinedButton(
                                     onClick = { pendingDelete = project },
+                                    enabled = !isBusy,
                                     modifier = Modifier.sizeIn(minHeight = 48.dp)
                                 ) { Text("Borrar") }
                             }
@@ -237,11 +307,27 @@ fun KapiArtHomeScreen(
             title = { Text("Borrar proyecto") },
             text = { Text("Se eliminará \"${project.name}\" de este dispositivo. Esta acción no se puede deshacer.") },
             confirmButton = {
-                TextButton(onClick = {
-                    repository.deleteProject(project.id)
-                    projects = repository.listProjects()
-                    pendingDelete = null
-                }) { Text("Borrar") }
+                TextButton(
+                    enabled = !isBusy,
+                    onClick = {
+                        coroutineScope.launch {
+                            isBusy = true
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    repository.deleteProject(project.id)
+                                    repository.listProjects()
+                                }
+                            }.onSuccess {
+                                projects = it
+                                pendingDelete = null
+                                errorMessage = null
+                            }.onFailure {
+                                errorMessage = it.message ?: "No se pudo borrar el proyecto."
+                            }
+                            isBusy = false
+                        }
+                    }
+                ) { Text("Borrar") }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
