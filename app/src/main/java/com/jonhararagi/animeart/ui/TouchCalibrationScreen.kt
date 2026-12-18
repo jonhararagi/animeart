@@ -35,17 +35,25 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import android.os.Build
 import com.jonhararagi.animeart.touch.TouchCalibrationProfile
 import com.jonhararagi.animeart.touch.TouchCalibrationRepository
 import com.jonhararagi.animeart.touch.TouchDisplayDiagnostics
 import com.jonhararagi.animeart.touch.TouchProfileAdvisor
 import com.jonhararagi.animeart.touch.TouchProfileMode
+import com.jonhararagi.animeart.touch.TouchTraceAnalyzer
+import com.jonhararagi.animeart.touch.TouchTraceMetrics
+import com.jonhararagi.animeart.touch.TouchTraceSample
 import kotlin.math.min
 import kotlin.math.sqrt
 
@@ -60,12 +68,14 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
     var missedTaps by remember { mutableIntStateOf(0) }
     var multiTouchObserved by remember { mutableStateOf(false) }
     var maximumPointers by remember { mutableIntStateOf(1) }
+    var traceSamples by remember { mutableStateOf(emptyList<TouchTraceSample>()) }
+    var traceMetrics by remember { mutableStateOf<TouchTraceMetrics?>(null) }
 
     val averageErrorDp = tapErrorsDp.values
         .takeIf { it.isNotEmpty() }
         ?.average()
         ?.toFloat()
-    val recommendedMode = TouchProfileAdvisor.recommend(averageErrorDp, tapErrorsDp.size)
+    val recommendedMode = TouchProfileAdvisor.recommendFromTrace(traceMetrics)
     val recommendedProfile = recommendedMode?.let(TouchCalibrationProfile::preset)
     val boardBackground = MaterialTheme.colorScheme.surfaceVariant
     val targetColor = MaterialTheme.colorScheme.primary
@@ -114,6 +124,19 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
         }
     }
     val currentOnPointerCount by rememberUpdatedState(onPointerCount)
+    val onTraceStart: () -> Unit = {
+        traceSamples = emptyList()
+        traceMetrics = null
+    }
+    val currentOnTraceStart by rememberUpdatedState(onTraceStart)
+    val onTraceSample: (TouchTraceSample) -> Unit = { sample ->
+        traceSamples = traceSamples + sample
+    }
+    val currentOnTraceSample by rememberUpdatedState(onTraceSample)
+    val onTraceFinished: () -> Unit = {
+        traceMetrics = TouchTraceAnalyzer.analyze(traceSamples, density)
+    }
+    val currentOnTraceFinished by rememberUpdatedState(onTraceFinished)
 
     Surface(color = MaterialTheme.colorScheme.background) {
         Column(
@@ -124,11 +147,17 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                KapiArtMascot(Modifier.size(68.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Pantalla y tacto inteligente", style = MaterialTheme.typography.headlineSmall)
                     Text(
                         "Diagnóstico local y ajuste del comportamiento táctil de KapiArt.",
                         style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 TextButton(onClick = onBack) { Text("Volver") }
@@ -163,7 +192,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Prueba de precisión", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Tocá una vez cada uno de los nueve puntos. Acercate al centro; la app calcula el desplazamiento observado dentro de cada objetivo.",
+                        "Tocá una vez cada uno de los nueve puntos. Esta prueba mide tu colocación respecto del centro, no la precisión física del digitalizador.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Canvas(
@@ -205,7 +234,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         Text("Fuera de zona: $missedTaps")
                     }
                     Text(
-                        averageErrorDp?.let { "Desplazamiento medio: ${(it * 10f).toInt() / 10f} dp" }
+                        averageErrorDp?.let { "Distancia a los centros: ${(it * 10f).toInt() / 10f} dp" }
                             ?: "Todavía no hay mediciones suficientes.",
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -223,6 +252,97 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = (48f * profile.touchTargetScale).dp)
                     ) { Text("Repetir prueba") }
+                }
+            }
+
+            Card(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Prueba de trazo continuo", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Dibujá una línea horizontal de izquierda a derecha siguiendo la guía. KapiArt registra continuidad, variación respecto de la línea, intervalos entre eventos, presión disponible y tipo de puntero.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Canvas(
+                        modifier = Modifier.fillMaxWidth().height(164.dp)
+                            .background(boardBackground, RoundedCornerShape(16.dp))
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    currentOnTraceStart()
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        event.changes.filter { it.pressed || it.previousPressed }.forEach { change ->
+                                            currentOnTraceSample(
+                                                TouchTraceSample(
+                                                    xPixels = change.position.x,
+                                                    yPixels = change.position.y,
+                                                    uptimeMillis = change.uptimeMillis,
+                                                    pressure = change.pressure,
+                                                    pointerType = change.type.toString()
+                                                )
+                                            )
+                                        }
+                                        if (event.changes.none { it.pressed }) break
+                                    }
+                                    currentOnTraceFinished()
+                                }
+                            }
+                    ) {
+                        val guideY = size.height / 2f
+                        drawLine(
+                            color = targetColor.copy(alpha = 0.65f),
+                            start = Offset(size.width * 0.08f, guideY),
+                            end = Offset(size.width * 0.92f, guideY),
+                            strokeWidth = 2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx()))
+                        )
+                        if (traceSamples.size > 1) {
+                            val path = Path().apply {
+                                moveTo(traceSamples.first().xPixels, traceSamples.first().yPixels)
+                                traceSamples.drop(1).forEach { lineTo(it.xPixels, it.yPixels) }
+                            }
+                            drawPath(
+                                path = path,
+                                color = completedTargetColor,
+                                style = DrawStroke(width = 3.dp.toPx())
+                            )
+                        }
+                    }
+                    Text("Eventos registrados: ${traceSamples.size}")
+                    if (traceMetrics != null) {
+                        val metrics = traceMetrics!!
+                        Text(
+                            "Desviación media del recorrido: ${(metrics.meanDeviationDp * 10f).toInt() / 10f} dp"
+                        )
+                        Text(
+                            "Intervalo medio: ${(metrics.averageEventIntervalMillis * 10f).toInt() / 10f} ms · " +
+                                "intervalo máximo: ${metrics.maximumEventIntervalMillis} ms"
+                        )
+                        Text(
+                            "Presión media informada: ${(metrics.averagePressure * 100f).toInt()}% · " +
+                                "puntero: ${metrics.pointerTypes.joinToString().ifBlank { "no identificado" }}"
+                        )
+                    } else {
+                        Text(
+                            "Todavía no hay una muestra completa. Realizá un trazo continuo para obtener métricas.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Text(
+                        "La desviación incluye tanto el movimiento de tu mano como la respuesta que recibe la app; no es una medición independiente del hardware.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            traceSamples = emptyList()
+                            traceMetrics = null
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = (48f * profile.touchTargetScale).dp)
+                    ) { Text("Repetir trazo") }
                 }
             }
 
@@ -288,7 +408,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
 
                     if (recommendedProfile != null) {
                         Text(
-                            "Recomendación según esta prueba: ${
+                            "Sugerencia para el trazo observado: ${
                                 when (recommendedMode) {
                                     TouchProfileMode.PRECISION -> "Precisión"
                                     TouchProfileMode.FAST -> "Rápido"
@@ -306,7 +426,7 @@ fun TouchCalibrationScreen(onBack: () -> Unit) {
                         ) { Text("Aplicar recomendación") }
                     } else {
                         Text(
-                            "Completá los nueve objetivos para obtener una recomendación basada en la medición.",
+                            "Completá la prueba de trazo continuo para obtener una sugerencia de estabilización basada en el recorrido observado.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
