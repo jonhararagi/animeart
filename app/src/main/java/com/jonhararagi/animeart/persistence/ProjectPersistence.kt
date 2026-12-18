@@ -138,12 +138,10 @@ class ProjectPersistence(private val context: Context) {
             .orEmpty()
         val referencedImages = mutableSetOf<String>()
 
-        for (projectFile in projectFiles) {
-            val root = runCatching { JSONObject(projectFile.readText(Charsets.UTF_8)) }
-                .getOrElse { return 0 }
-            val layers = root.optJSONArray("layers") ?: return 0
+        fun collectImageReferences(root: JSONObject): Boolean {
+            val layers = root.optJSONArray("layers") ?: return false
             for (index in 0 until layers.length()) {
-                val layer = runCatching { layers.getJSONObject(index) }.getOrElse { return 0 }
+                val layer = runCatching { layers.getJSONObject(index) }.getOrNull() ?: return false
                 if (layer.optString("contentType") != "image") continue
                 val relativePath = layer.optString("contentValue")
                 if (
@@ -151,9 +149,25 @@ class ProjectPersistence(private val context: Context) {
                     relativePath.contains("..") ||
                     relativePath.contains('\\') ||
                     relativePath.startsWith('/')
-                ) return 0
+                ) return false
                 referencedImages += relativePath
             }
+            return true
+        }
+
+        for (projectFile in projectFiles) {
+            val root = runCatching { JSONObject(projectFile.readText(Charsets.UTF_8)) }
+                .getOrElse { return 0 }
+            if (!collectImageReferences(root)) return 0
+        }
+
+        // The previous WebView editor used the recovery preference. Protect its image
+        // references until the recovery document is explicitly migrated or discarded.
+        val legacyRecoveryRaw = runCatching { prefs.getString("project", null) }
+            .getOrElse { return 0 }
+        if (!legacyRecoveryRaw.isNullOrBlank()) {
+            val legacyRecovery = runCatching { JSONObject(legacyRecoveryRaw) }.getOrElse { return 0 }
+            if (!collectImageReferences(legacyRecovery)) return 0
         }
 
         var removed = 0
