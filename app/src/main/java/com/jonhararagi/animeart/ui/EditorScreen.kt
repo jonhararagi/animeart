@@ -179,17 +179,42 @@ fun EditorScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            // Keep the primary save action visible on narrow phones. Secondary tools
+            // live on their own horizontally scrollable row below the project title.
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
                 if (onBack != null) {
-                    TextButton(onClick = saveAndExit, modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("Volver") }
+                    TextButton(
+                        onClick = saveAndExit,
+                        modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+                    ) { Text("Volver") }
                 }
                 Column(Modifier.weight(1f)) {
                     Text("KapiArt Studio", style = MaterialTheme.typography.titleMedium)
                     Text(projectName, style = MaterialTheme.typography.labelSmall)
                 }
+                TextButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            runCatching { withContext(Dispatchers.IO) { saveCurrent() } }
+                                .onSuccess {
+                                    Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure {
+                                    Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
+                                }
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+                ) { Text("Guardar") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 TextButton(
                     onClick = { showLayersPanel = !showLayersPanel },
                     modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
@@ -200,18 +225,18 @@ fun EditorScreen(
                         modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
                     ) { Text("Tacto") }
                 }
-                TextButton(onClick = { editor.undo(); refresh() }, enabled = editor.canUndo(), modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("↶") }
-                TextButton(onClick = { editor.redo(); refresh() }, enabled = editor.canRedo(), modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("↷") }
-                TextButton(onClick = {
-                    coroutineScope.launch {
-                        runCatching { withContext(Dispatchers.IO) { saveCurrent() } }
-                            .onSuccess { Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show() }
-                            .onFailure { Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show() }
-                    }
-                }, modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)) { Text("Guardar") }
+                TextButton(
+                    onClick = { editor.undo(); refresh() },
+                    enabled = editor.canUndo(),
+                    modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+                ) { Text("↶") }
+                TextButton(
+                    onClick = { editor.redo(); refresh() },
+                    enabled = editor.canRedo(),
+                    modifier = Modifier.heightIn(min = (48f * touchProfile.touchTargetScale).dp)
+                ) { Text("↷") }
             }
         }
-
         if (showLayersPanel) LayerPanel(
             state = state,
             renameText = renameText,
