@@ -1,9 +1,9 @@
 package com.jonhararagi.animeart.touch
 
 import android.content.Context
-import android.os.Build
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.ViewConfiguration
-import android.view.WindowManager
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -195,13 +195,13 @@ data class TouchDisplayDiagnostics(
         fun read(context: Context): TouchDisplayDiagnostics {
             val metrics = context.resources.displayMetrics
             val viewConfiguration = ViewConfiguration.get(context)
-            @Suppress("DEPRECATION")
-            val refreshRate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.display?.refreshRate ?: 0f
-            } else {
-                (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
-                    .defaultDisplay.refreshRate
-            }
+            // Application contexts are not associated with a visual display on Android 11+.
+            // DisplayManager is safe to query from the application context and may return no display.
+            val refreshRate = runCatching {
+                (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
+                    ?.getDisplay(Display.DEFAULT_DISPLAY)
+                    ?.refreshRate
+            }.getOrNull() ?: 0f
 
             return TouchDisplayDiagnostics(
                 widthPixels = metrics.widthPixels,
