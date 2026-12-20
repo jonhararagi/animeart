@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,6 +51,17 @@ import com.jonhararagi.animeart.touch.TouchCalibrationProfile
 import com.jonhararagi.animeart.touch.TouchCalibrationRepository
 import kotlin.math.max
 import kotlin.math.min
+
+private fun showEditorToast(
+    context: android.content.Context,
+    message: String,
+    duration: Int = Toast.LENGTH_SHORT
+) {
+    // Toast creation itself must happen on a Looper thread, not only Toast.show().
+    Handler(Looper.getMainLooper()).post {
+        Toast.makeText(context.applicationContext, message, duration).show()
+    }
+}
 
 @Composable
 fun EditorScreen(
@@ -80,7 +93,7 @@ fun EditorScreen(
             runCatching { withContext(Dispatchers.IO) { saveCurrent() } }
                 .onSuccess { onBack?.invoke() }
                 .onFailure {
-                    Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
+                    showEditorToast(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG)
                 }
         }
     }
@@ -95,7 +108,7 @@ fun EditorScreen(
             }.onSuccess {
                 onOpenTouchSettings?.invoke(snapshot)
             }.onFailure {
-                Toast.makeText(context, it.message ?: "No se pudo guardar antes de abrir los ajustes táctiles.", Toast.LENGTH_LONG).show()
+                showEditorToast(context, it.message ?: "No se pudo guardar antes de abrir los ajustes táctiles.", Toast.LENGTH_LONG)
             }
         }
     }
@@ -119,13 +132,13 @@ fun EditorScreen(
                         imageHeight = asset.height
                     )
                     refresh()
-                    Toast.makeText(context, "Imagen agregada como capa editable.", Toast.LENGTH_SHORT).show()
+                    showEditorToast(context, "Imagen agregada como capa editable.")
                 }.onFailure { error ->
-                    Toast.makeText(
+                    showEditorToast(
                         context,
                         error.message ?: "No se pudo importar la imagen.",
                         Toast.LENGTH_LONG
-                    ).show()
+                    )
                 }
             }
         }
@@ -141,11 +154,11 @@ fun EditorScreen(
                     persistence.saveProject(projectId, projectName, state.document)
                 }
             }.onFailure { error ->
-                Toast.makeText(
+                showEditorToast(
                     context,
                     error.message ?: "No se pudo autoguardar el proyecto.",
                     Toast.LENGTH_LONG
-                ).show()
+                )
             }
         }
     }
@@ -201,10 +214,10 @@ fun EditorScreen(
                         coroutineScope.launch {
                             runCatching { withContext(Dispatchers.IO) { saveCurrent() } }
                                 .onSuccess {
-                                    Toast.makeText(context, "Proyecto guardado en este dispositivo.", Toast.LENGTH_SHORT).show()
+                                    showEditorToast(context, "Proyecto guardado en este dispositivo.")
                                 }
                                 .onFailure {
-                                    Toast.makeText(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG).show()
+                                    showEditorToast(context, it.message ?: "No se pudo guardar el proyecto.", Toast.LENGTH_LONG)
                                 }
                         }
                     },
