@@ -21,10 +21,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import com.jonhararagi.animeart.ui.KapiArtTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,12 +41,17 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewFeature
 import com.jonhararagi.animeart.document.CanvasDocument
+import com.jonhararagi.animeart.persistence.LocalProjectSummary
 import com.jonhararagi.animeart.persistence.ProjectPersistence
 import com.jonhararagi.animeart.persistence.RecoveryResult
 import com.jonhararagi.animeart.ui.EditorScreen
+import com.jonhararagi.animeart.ui.KapiArtHomeScreen
+import com.jonhararagi.animeart.ui.TouchCalibrationScreen
 
 class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
+    private var showingNativeEditor: Boolean = false
+    private var nativeTouchBack: (() -> Unit)? = null
     private var pendingFileChooser: ValueCallback<Array<Uri>>? = null
     private var pendingExportBytes: ByteArray? = null
     private var pendingExportName: String = "kapiart.png"
@@ -216,7 +225,89 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showWebEditor(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val currentWebView = webView
+                val touchBack = nativeTouchBack
+                if (currentWebView == null && touchBack != null) {
+                    nativeTouchBack = null
+                    touchBack.invoke()
+                } else if (currentWebView == null && showingNativeEditor) {
+                    showNativeHome()
+                } else if (currentWebView == null) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                } else if (currentWebView.canGoBack()) {
+                    currentWebView.goBack()
+                } else {
+                    currentWebView.stopLoading()
+                    (currentWebView.parent as? ViewGroup)?.removeView(currentWebView)
+                    currentWebView.destroy()
+                    webView = null
+                    intent.removeExtra(EXTRA_OPEN_FULL_EDITOR)
+                    showNativeHome()
+                }
+            }
+        })
+        if (intent.getBooleanExtra(EXTRA_OPEN_FULL_EDITOR, false)) {
+            showWebEditor(savedInstanceState)
+        } else {
+            showNativeHome()
+        }
+    }
+
+    private fun showNativeHome() {
+        nativeTouchBack = null
+        showingNativeEditor = false
+        setContent {
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                    KapiArtHomeScreen(
+                        onOpenEditor = { summary, document -> showNativeEditor(summary, document) },
+                        onOpenTouchSettings = { showNativeTouchSettings { showNativeHome() } },
+                        onOpenFullEditor = {
+                            intent.putExtra(EXTRA_OPEN_FULL_EDITOR, true)
+                            showWebEditor(null)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun showNativeTouchSettings(onBack: () -> Unit) {
+        showingNativeEditor = true
+        nativeTouchBack = onBack
+        setContent {
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                    TouchCalibrationScreen(onBack = {
+                        nativeTouchBack = null
+                        onBack()
+                    })
+                }
+            }
+        }
+    }
+
+    private fun showNativeEditor(summary: LocalProjectSummary, document: CanvasDocument) {
+        nativeTouchBack = null
+        showingNativeEditor = true
+        setContent {
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                    EditorScreen(
+                        initialDocument = document,
+                        projectId = summary.id,
+                        projectName = summary.name,
+                        onBack = { showNativeHome() },
+                        onOpenTouchSettings = { currentDocument ->
+                            showNativeTouchSettings { showNativeEditor(summary, currentDocument) }
+                        }
+                    )
+                }
+            }
+        }
     }
 
     private fun showWebEditor(savedInstanceState: Bundle?) {
@@ -357,16 +448,34 @@ class MainActivity : ComponentActivity() {
         val recovery = ProjectPersistence(this).loadDocument()
 
         setContent {
-            MaterialTheme {
-                Surface {
+            KapiArtTheme {
+                Surface(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
                     when (recovery) {
-                        is RecoveryResult.Loaded -> EditorScreen(initialDocument = recovery.document)
-                        RecoveryResult.Missing -> EditorScreen(initialDocument = CanvasDocument())
+                        is RecoveryResult.Loaded -> EditorScreen(
+                            initialDocument = recovery.document,
+                            projectId = LEGACY_RECOVERY_PROJECT_ID,
+                            projectName = "Recuperación local",
+                            onBack = { showNativeHome() },
+                            onSave = { document -> ProjectPersistence(this@MainActivity).save(LEGACY_RECOVERY_PROJECT_ID, document) }
+                        )
+                        RecoveryResult.Missing -> EditorScreen(
+                            initialDocument = CanvasDocument(),
+                            projectId = LEGACY_RECOVERY_PROJECT_ID,
+                            projectName = "Recuperación local",
+                            onBack = { showNativeHome() },
+                            onSave = { document -> ProjectPersistence(this@MainActivity).save(LEGACY_RECOVERY_PROJECT_ID, document) }
+                        )
                         RecoveryResult.Failed -> {
                             var startNewDocument by remember { mutableStateOf(false) }
                             if (startNewDocument) {
                                 // Stored recovery remains untouched until an explicit save.
-                                EditorScreen(initialDocument = CanvasDocument())
+                                EditorScreen(
+                                    initialDocument = CanvasDocument(),
+                                    projectId = LEGACY_RECOVERY_PROJECT_ID,
+                                    projectName = "Recuperación local",
+                                    onBack = { showNativeHome() },
+                                    onSave = { document -> ProjectPersistence(this@MainActivity).save(LEGACY_RECOVERY_PROJECT_ID, document) }
+                                )
                             } else {
                                 AlertDialog(
                                     onDismissRequest = {},
@@ -410,7 +519,9 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val START_URL = "https://appassets.androidplatform.net/assets/web/index.html"
+    companion object {
+        const val EXTRA_OPEN_FULL_EDITOR = "com.jonhararagi.animeart.OPEN_FULL_EDITOR"
+        private const val START_URL = "https://appassets.androidplatform.net/assets/web/index.html"
+        private const val LEGACY_RECOVERY_PROJECT_ID = "legacy-recovery"
     }
 }

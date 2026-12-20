@@ -47,12 +47,6 @@ if [ -z "$top_activity" ]; then
   exit 1
 fi
 
-if ! adb logcat -d -t 500 | grep -q 'com.android.webview:sandboxed_process'; then
-  echo "Startup smoke no observó el renderer de WebView en logcat. Proceso=$pid. Logcat:"
-  adb logcat -d -t 500 || true
-  exit 1
-fi
-
 if adb logcat -d -t 500 | grep -q 'FATAL EXCEPTION'; then
   echo "Startup smoke detectó FATAL EXCEPTION. Proceso=$pid. Logcat:"
   adb logcat -d -t 500 || true
@@ -72,7 +66,48 @@ wait_for_ui_marker() {
   return 1
 }
 
-echo "Startup WebView confirmado: pid=$pid; MainActivity=$top_activity; Web=ANIMEART; status=Local-first editor; canvas=AnimeArt canvas"
+if ! wait_for_ui_marker "Crear un diseño" 30; then
+  echo "La pantalla nativa de biblioteca no mostró el control Crear un diseño. Proceso=$pid. UI y logcat:"
+  adb shell uiautomator dump /sdcard/animeart-window.xml >/dev/null || true
+  adb shell cat /sdcard/animeart-window.xml || true
+  adb logcat -d -t 800 || true
+  exit 1
+fi
+echo "Startup nativo PASS: pid=$pid; MainActivity=$top_activity; pantalla=KapiArt biblioteca local"
+
+# The first launch above verifies the native-first home. Open the retained WebView
+# editor explicitly for the online/offline compatibility and Service Worker checks.
+adb shell am force-stop com.jonhararagi.animeart
+adb logcat -c || true
+set +e
+web_start_output="$(timeout 60s adb shell am start -W --ez com.jonhararagi.animeart.OPEN_FULL_EDITOR true -n com.jonhararagi.animeart/.MainActivity 2>&1)"
+web_start_status=$?
+set -e
+printf '%s\n' "$web_start_output"
+sleep 5
+web_pid="$(timeout 10s adb shell pidof com.jonhararagi.animeart 2>/dev/null | tr -d '\r')"
+web_top_activity="$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 'mResumedActivity.*com.jonhararagi.animeart/.MainActivity' | tr -d '\r')"
+if [ -z "$web_pid" ] || ! printf '%s' "$web_pid" | grep -q '[0-9]' ||
+   [ "$web_start_status" -ne 0 ] || ! printf '%s' "$web_start_output" | grep -q 'Status: ok' ||
+   [ -z "$web_top_activity" ]; then
+  echo "No se pudo abrir el editor WebView explícitamente. Proceso=$web_pid. Activity='$web_top_activity'. Logcat:"
+  adb logcat -d -t 800 || true
+  exit 1
+fi
+pid="$web_pid"
+top_activity="$web_top_activity"
+if ! adb logcat -d -t 500 | grep -q 'com.android.webview:sandboxed_process'; then
+  echo "El editor WebView no inició su renderer. Proceso=$pid. Logcat:"
+  adb logcat -d -t 800 || true
+  exit 1
+fi
+if adb logcat -d -t 500 | grep -q 'FATAL EXCEPTION'; then
+  echo "El arranque del editor WebView produjo FATAL EXCEPTION. Proceso=$pid. Logcat:"
+  adb logcat -d -t 800 || true
+  exit 1
+fi
+
+echo "Startup WebView PASS: pid=$pid; MainActivity=$top_activity; renderer=active"
 wait_for_log_marker() {
   local marker="$1"
   local attempts="$2"
@@ -115,7 +150,7 @@ echo "NETWORK OFF confirmado por Android emulator airplane mode"
 adb logcat -c
 adb shell am force-stop com.jonhararagi.animeart
 set +e
-offline_output="$(timeout 60s adb shell am start -W --ez animeart_offline_validation true -n com.jonhararagi.animeart/.MainActivity 2>&1)"
+offline_output="$(timeout 60s adb shell am start -W --ez com.jonhararagi.animeart.OPEN_FULL_EDITOR true --ez animeart_offline_validation true -n com.jonhararagi.animeart/.MainActivity 2>&1)"
 offline_status=$?
 set -e
 printf '%s\n' "$offline_output"
